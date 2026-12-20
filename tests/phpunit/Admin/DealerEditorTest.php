@@ -168,6 +168,28 @@ class DealerEditorTest extends WP_UnitTestCase {
 		$this->assertSame( 'none', $this->meta( $id, 'geo' ) );
 	}
 
+	/**
+	 * The real form always posts empty lat and lng; with no coordinates stored and the address
+	 * untouched, a failed dealer must keep its "Location not found" state.
+	 */
+	public function test_save_without_change_keeps_failed() {
+		$id = $this->dealer(
+			'publish',
+			array(
+				'_perfdealer_geo'  => 'failed',
+				'_perfdealer_city' => 'Ottawa',
+			)
+		);
+		$this->submit( $id, $this->fields( 'city', 'Ottawa', 'lat', '', 'lng', '' ) );
+		$this->assertSame( 'failed', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_save_without_change_keeps_none() {
+		$id = $this->dealer( 'publish', array( '_perfdealer_geo' => 'none' ) );
+		$this->submit( $id, $this->fields( 'lat', '', 'lng', '' ) );
+		$this->assertSame( 'none', $this->meta( $id, 'geo' ) );
+	}
+
 	public function test_restored_dealer_loses_a_key_another_dealer_took() {
 		$id = $this->dealer( 'publish', array( '_perfdealer_key' => 'k1' ) );
 		wp_trash_post( $id );
