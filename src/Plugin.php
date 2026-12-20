@@ -28,9 +28,23 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		add_action( 'init', array( DealerType::class, 'init' ) );
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
 		do_action( 'perfdealer_loaded' );
+	}
+
+	/**
+	 * The capability every admin screen, route and action needs (SPEC §8).
+	 */
+	public static function capability(): string {
+		/**
+		 * Filters the capability for the plugin's screens.
+		 *
+		 * @param string $capability Default manage_options.
+		 */
+		return (string) apply_filters( 'perfdealer_capability', 'manage_options' );
 	}
 }
