@@ -1,0 +1,4 @@
+key,name,address1,address2,city,region,postcode,country,latitude,longitude,phone,email,website,hours,categories,show_phone,show_email,private_email,private_notes
+toronto-1,Maple Leaf Cycles,100 King St W,,Toronto,ON,M5X 1A9,CA,43.648198,-79.381470,+1 416 555 0101,toronto@example.com,https://example.com/toronto,Mon-Fri 9-5,Bikes,1,1,,
+vancouver-1,Pacific Rim Cycles,200 Granville St,,Vancouver,BC,V6C 1S4,CA,49.285801,-123.115880,+1 604 555 0102,vancouver@example.com,https://example.com/vancouver,Mon-Sat 10-6,Parts,1,1,,
+chicago-1,Lakeshore Cycles,300 N State St,,Chicago,IL,60654,US,41.888970,-87.627780,+1 312 555 0103,chicago@example.com,https://example.com/chicago,Daily 8-8,Service,1,1,,
