@@ -195,10 +195,11 @@ final class DealerEditor {
 	private static function next_geo( int $post_id, array $clean, bool $posted ): string {
 		$geo = metadata_exists( 'post', $post_id, '_perfdealer_geo' ) ? (string) get_post_meta( $post_id, '_perfdealer_geo', true ) : 'none';
 		if ( $posted && isset( $clean['lat'], $clean['lng'] ) ) {
-			if ( '' === $clean['lat'] || '' === $clean['lng'] ) {
+			// The form always posts empty coordinates, so empty only means "cleared" when some were stored.
+			if ( ( '' === $clean['lat'] || '' === $clean['lng'] ) && DealerType::is_located( $post_id ) ) {
 				return 'none';
 			}
-			if ( ! self::same_point( $post_id, (float) $clean['lat'], (float) $clean['lng'] ) ) {
+			if ( '' !== $clean['lat'] && '' !== $clean['lng'] && ! self::same_point( $post_id, (float) $clean['lat'], (float) $clean['lng'] ) ) {
 				return 'manual';
 			}
 		}
