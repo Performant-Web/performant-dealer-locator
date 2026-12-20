@@ -1,0 +1,185 @@
+<?php
+/**
+ * The product fixture (SPEC §12), test-only: `wp eval-file tests/fixtures/dealers/dealers.php small|large|remove`.
+ * tests/ never ships (.distignore).
+ *
+ * `small` creates 12 published dealers in Canada and the United States; `large` creates 5,000; `remove`
+ * force-deletes every dealer with a `lab-` key and the two fixture categories. The 12 rows are the table
+ * below, so a spec can read the same facts.
+ *
+ * @package Performant\DealerLocator
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals, WordPress.WP.GlobalVariablesOverride -- a test-only script run by `wp eval-file`.
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+if ( ! function_exists( 'dllab_dealer_rows' ) ) {
+	/**
+	 * The 12 small-fixture dealers. `lat` null means not located (`geo` none).
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	function dllab_dealer_rows(): array {
+		$row = static fn( $n, $name, $address1, $city, $region, $postcode, $country, $lat, $lng, $category, $extra = array() ) => array_merge(
+			compact( 'name', 'address1', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'category' ),
+			array( 'key' => sprintf( 'lab-%02d', $n ) ),
+			$extra
+		);
+		return array(
+			$row( 1, 'Lab Toronto Front', '1 Front St W', 'Toronto', 'ON', 'M5V 2T6', 'CA', 43.6414, -79.3894, 'Retail' ),
+			$row( 2, 'Lab Toronto Danforth', '2 Danforth Ave', 'Toronto', 'ON', 'M4C 1A1', 'CA', 43.6905, -79.3171, 'Service' ),
+			$row( 3, 'Lab Vancouver', '3 Granville St', 'Vancouver', 'BC', 'V6B 1A1', 'CA', 49.2827, -123.1207, 'Retail' ),
+			$row( 4, 'Lab Montréal', '4 Rue Saint-Jacques', 'Montréal', 'QC', 'H2Y 1C6', 'CA', 45.5017, -73.5673, 'Service' ),
+			$row( 5, 'Lab Ottawa', '5 Wellington St', 'Ottawa', 'ON', 'K1P 1J1', 'CA', null, null, 'Retail' ),
+			$row( 6, 'Lab Calgary', '6 Stephen Ave', 'Calgary', 'AB', 'T2P 1J9', 'CA', 51.0447, -114.0719, 'Service' ),
+			$row(
+				7,
+				'Lab Halifax',
+				'7 Barrington St',
+				'Halifax',
+				'NS',
+				'B3J 1S9',
+				'CA',
+				44.6488,
+				-63.5752,
+				'Retail',
+				array(
+					'private_email' => 'private@example.com',
+					'private_notes' => 'Private note: ask for Sam.',
+				)
+			),
+			$row( 8, 'Lab New York', '8 W 34th St', 'New York', 'NY', '10001', 'US', 40.7506, -73.9972, 'Service' ),
+			$row(
+				9,
+				'Lab Boston',
+				'9 State St',
+				'Boston',
+				'MA',
+				'02108',
+				'US',
+				42.3601,
+				-71.0589,
+				'Retail',
+				array(
+					'email'      => 'boston@example.com',
+					'show_email' => 0,
+				)
+			),
+			$row( 10, 'Lab Chicago', '10 W Madison St', 'Chicago', 'IL', '60601', 'US', 41.8858, -87.6181, 'Service' ),
+			$row( 11, 'Lab Seattle', '11 Pike St', 'Seattle', 'WA', '98101', 'US', 47.6101, -122.3344, 'Retail' ),
+			$row( 12, 'Lab Buffalo', '12 Main St', 'Buffalo', 'NY', '14202', 'US', null, null, 'Service' ),
+		);
+	}
+
+	/**
+	 * Create one published dealer from a row.
+	 *
+	 * @param array<string,mixed> $row A row of dllab_dealer_rows() or of the large formula.
+	 */
+	function dllab_create_dealer( array $row ): int {
+		$meta = array(
+			'_perfdealer_key'      => $row['key'],
+			'_perfdealer_address1' => $row['address1'],
+			'_perfdealer_city'     => $row['city'],
+			'_perfdealer_region'   => $row['region'],
+			'_perfdealer_postcode' => $row['postcode'],
+			'_perfdealer_country'  => $row['country'],
+			'_perfdealer_geo'      => null === $row['lat'] ? 'none' : 'csv',
+		);
+		if ( null !== $row['lat'] ) {
+			$meta['_perfdealer_lat'] = (string) $row['lat'];
+			$meta['_perfdealer_lng'] = (string) $row['lng'];
+		}
+		foreach ( array( 'email', 'private_email', 'private_notes', 'show_email' ) as $field ) {
+			if ( isset( $row[ $field ] ) ) {
+				$meta[ '_perfdealer_' . $field ] = $row[ $field ];
+			}
+		}
+		$id = wp_insert_post(
+			array(
+				'post_type'   => 'perfdealer',
+				'post_status' => 'publish',
+				'post_title'  => $row['name'],
+				'meta_input'  => $meta,
+			)
+		);
+		if ( $id && ! is_wp_error( $id ) ) {
+			wp_set_object_terms( $id, $row['category'], 'perfdealer_category' );
+		}
+		return (int) $id;
+	}
+
+	/**
+	 * Row n of the large fixture: cities and coordinates from a fixed formula, 1 in 10 not located.
+	 *
+	 * @param int $n 1 to 5000.
+	 * @return array<string,mixed>
+	 */
+	function dllab_large_row( int $n ): array {
+		$cities  = array(
+			array( 'Toronto', 'ON', 'CA', 43.65, -79.38 ),
+			array( 'Vancouver', 'BC', 'CA', 49.28, -123.12 ),
+			array( 'Montréal', 'QC', 'CA', 45.50, -73.57 ),
+			array( 'Calgary', 'AB', 'CA', 51.04, -114.07 ),
+			array( 'New York', 'NY', 'US', 40.71, -74.00 ),
+			array( 'Chicago', 'IL', 'US', 41.88, -87.63 ),
+			array( 'Seattle', 'WA', 'US', 47.61, -122.33 ),
+			array( 'Austin', 'TX', 'US', 30.27, -97.74 ),
+		);
+		$city    = $cities[ $n % count( $cities ) ];
+		$located = 0 !== $n % 10;
+		return array(
+			'key'      => sprintf( 'lab-L%04d', $n ),
+			'name'     => sprintf( 'Lab dealer %04d', $n ),
+			'address1' => sprintf( '%d Lab St', $n ),
+			'city'     => $city[0],
+			'region'   => $city[1],
+			'postcode' => sprintf( '%05d', $n ),
+			'country'  => $city[2],
+			'lat'      => $located ? round( $city[3] + ( ( $n * 7 ) % 100 - 50 ) / 500, 6 ) : null,
+			'lng'      => $located ? round( $city[4] + ( ( $n * 13 ) % 100 - 50 ) / 500, 6 ) : null,
+			'category' => 0 === $n % 2 ? 'Retail' : 'Service',
+		);
+	}
+
+	/**
+	 * Force-delete every fixture dealer and the two fixture categories.
+	 */
+	function dllab_remove_dealers(): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a test-only lookup by key prefix.
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_perfdealer_key' AND meta_value LIKE %s", $wpdb->esc_like( 'lab-' ) . '%' ) );
+		foreach ( $ids as $id ) {
+			wp_delete_post( (int) $id, true );
+		}
+		foreach ( array( 'Retail', 'Service' ) as $name ) {
+			$term = get_term_by( 'name', $name, 'perfdealer_category' );
+			if ( $term ) {
+				wp_delete_term( $term->term_id, 'perfdealer_category' );
+			}
+		}
+	}
+}
+
+$dllab_mode = isset( $args[0] ) ? (string) $args[0] : 'small';
+if ( 'remove' === $dllab_mode ) {
+	dllab_remove_dealers();
+} elseif ( 'large' === $dllab_mode ) {
+	wp_defer_term_counting( true );
+	wp_suspend_cache_addition( true );
+	for ( $dllab_n = 1; $dllab_n <= 5000; $dllab_n++ ) {
+		dllab_create_dealer( dllab_large_row( $dllab_n ) );
+		if ( 0 === $dllab_n % 500 ) {
+			wp_cache_flush();
+		}
+	}
+	wp_suspend_cache_addition( false );
+	wp_defer_term_counting( false );
+} elseif ( 'small' === $dllab_mode ) {
+	foreach ( dllab_dealer_rows() as $dllab_row ) {
+		dllab_create_dealer( $dllab_row );
+	}
+}
