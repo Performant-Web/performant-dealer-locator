@@ -1,11 +1,23 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { testsCli } from './utils/debug-log';
+import { setPluginStatus } from './utils/main-flow';
 
 const CAP_PLUGIN = 'wp-content/mu-plugins/perfdealer-test-cap.php';
 
 // The dealer edit screen's main flow (SPEC F1). The org suite covers nags and the front end.
 test.describe( 'Dealer editor', () => {
 	const name = `Editor Test Dealer ${ Date.now() }`;
+
+	// The stack matrix runs PHPUnit first, which reinstalls the tests site and leaves our plugin
+	// inactive there (no dealer post type, so no #title). The lifecycle spec activates it the same way.
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+	} );
+
+	// The lifecycle spec checks that nothing with our prefix is left after uninstall: remove the dealers made here.
+	test.afterAll( () => {
+		testsCli( 'wp post delete $(wp post list --post_type=perfdealer --post_status=any --format=ids) --force || true' );
+	} );
 
 	test( 'saves every field, shows the field error and the list state', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'post-new.php', 'post_type=perfdealer' );
