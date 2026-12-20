@@ -1,0 +1,197 @@
+<?php
+/**
+ * Tests for the dealer editor.
+ *
+ * @package Performant\DealerLocator
+ */
+
+namespace Performant\DealerLocator\Tests\Admin;
+
+use Performant\DealerLocator\Admin\DealerEditor;
+use WP_UnitTestCase;
+
+/**
+ * Covers DealerEditor.
+ */
+class DealerEditorTest extends WP_UnitTestCase {
+
+	/**
+	 * The administrator.
+	 *
+	 * @var int
+	 */
+	private int $admin;
+
+	public function set_up() {
+		parent::set_up();
+		DealerEditor::init();
+		$this->admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $this->admin );
+	}
+
+	public function tear_down() {
+		$_POST = array();
+		parent::tear_down();
+	}
+
+	private function dealer( string $status = 'publish', array $meta = array(), string $title = 'Acme' ): int {
+		return self::factory()->post->create(
+			array(
+				'post_type'   => 'perfdealer',
+				'post_status' => $status,
+				'post_title'  => $title,
+				'meta_input'  => $meta,
+			)
+		);
+	}
+
+	private function submit( int $id, array $fields, bool $nonce = true ): void {
+		$_POST = array( 'perfdealer' => $fields );
+		if ( $nonce ) {
+			$_POST['perfdealer_dealer_save'] = wp_create_nonce( 'perfdealer_dealer_save' );
+		}
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => get_the_title( $id ),
+			)
+		);
+	}
+
+	/**
+	 * A located dealer at 45.4, -75.7.
+	 *
+	 * @param string $geo How it was located.
+	 */
+	private function located( string $geo ): int {
+		$meta = array(
+			'_perfdealer_lat' => 45.4,
+			'_perfdealer_lng' => -75.7,
+			'_perfdealer_geo' => $geo,
+		);
+		return $this->dealer( 'publish', $meta );
+	}
+
+	/**
+	 * Posted fields from name, value pairs.
+	 *
+	 * @param string ...$pairs Name, value, name, value.
+	 * @return array<string,string>
+	 */
+	private function fields( string ...$pairs ): array {
+		$out = array();
+		foreach ( array_chunk( $pairs, 2 ) as $pair ) {
+			$out[ $pair[0] ] = $pair[1];
+		}
+		return $out;
+	}
+
+	private function errors(): array {
+		return (array) get_transient( 'perfdealer_editor_errors_' . $this->admin );
+	}
+
+	private function meta( int $id, string $name ) {
+		return get_post_meta( $id, '_perfdealer_' . $name, true );
+	}
+
+	public function test_invalid_field_keeps_old_value_and_others_save() {
+		$meta = array(
+			'_perfdealer_lat' => 10,
+			'_perfdealer_lng' => 20,
+		);
+		$id   = $this->dealer( 'publish', $meta );
+		$this->submit( $id, $this->fields( 'phone', '555', 'lat', '45', 'lng', '' ) );
+		$this->assertSame( '555', $this->meta( $id, 'phone' ) );
+		$this->assertEquals( 10, $this->meta( $id, 'lat' ) );
+		$this->assertEquals( 20, $this->meta( $id, 'lng' ) );
+		$this->assertContains( 'Latitude: Enter both latitude and longitude, or neither', $this->errors() );
+		$this->assertContains( 'Longitude: Enter both latitude and longitude, or neither', $this->errors() );
+	}
+
+	public function test_no_nonce_or_subscriber_changes_nothing() {
+		$id = $this->dealer();
+		$this->submit( $id, $this->fields( 'phone', '555' ), false );
+		$this->assertSame( '', $this->meta( $id, 'phone' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->submit( $id, $this->fields( 'phone', '555' ) );
+		$this->assertSame( '', $this->meta( $id, 'phone' ) );
+	}
+
+	public function test_empty_value_deletes_and_flags_store_zero() {
+		$id = $this->dealer( 'publish', array( '_perfdealer_city' => 'Ottawa' ) );
+		$this->submit( $id, $this->fields( 'city', '', 'show_phone', '1' ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_perfdealer_city' ) );
+		$this->assertEquals( 1, $this->meta( $id, 'show_phone' ) );
+		$this->assertEquals( 0, $this->meta( $id, 'show_email' ) );
+	}
+
+	public function test_published_without_a_name_becomes_a_draft() {
+		$id = $this->dealer( 'publish', array(), '' );
+		$this->assertSame( 'draft', get_post_status( $id ) );
+		$this->assertContains( 'Enter a name', $this->errors() );
+	}
+
+	public function test_new_dealer_gets_none() {
+		$id = $this->dealer();
+		$this->submit( $id, $this->fields( 'city', 'Ottawa' ) );
+		$this->assertSame( 'none', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_typed_coordinates_become_manual() {
+		$id = $this->dealer();
+		$this->submit( $id, $this->fields( 'lat', '45.4', 'lng', '-75.7' ) );
+		$this->assertSame( 'manual', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_same_coordinates_leave_geo_unchanged() {
+		$id = $this->located( 'lookup' );
+		$this->submit( $id, $this->fields( 'lat', '45.4', 'lng', '-75.7' ) );
+		$this->assertSame( 'lookup', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_cleared_coordinates_become_none() {
+		$id = $this->located( 'manual' );
+		$this->submit( $id, $this->fields( 'lat', '', 'lng', '' ) );
+		$this->assertSame( 'none', $this->meta( $id, 'geo' ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_perfdealer_lat' ) );
+	}
+
+	public function test_address_edit_leaves_geo_unchanged() {
+		$id = $this->located( 'lookup' );
+		$this->submit( $id, $this->fields( 'city', 'Paris', 'lat', '45.4', 'lng', '-75.7' ) );
+		$this->assertSame( 'lookup', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_address_edit_turns_failed_into_none() {
+		$id = $this->dealer( 'publish', array( '_perfdealer_geo' => 'failed' ) );
+		$this->submit( $id, $this->fields( 'city', 'Paris', 'lat', '', 'lng', '' ) );
+		$this->assertSame( 'none', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_restored_dealer_loses_a_key_another_dealer_took() {
+		$id = $this->dealer( 'publish', array( '_perfdealer_key' => 'k1' ) );
+		wp_trash_post( $id );
+		$this->dealer( 'publish', array( '_perfdealer_key' => 'k1' ) );
+		wp_untrash_post( $id );
+		$this->assertFalse( metadata_exists( 'post', $id, '_perfdealer_key' ) );
+		$this->assertContains( "This dealer's import key now belongs to another dealer, so it was cleared", $this->errors() );
+	}
+
+	public function test_cap_blocks_publishing_and_restoring() {
+		$this->dealer();
+		$this->dealer();
+		$trashed = $this->dealer();
+		wp_trash_post( $trashed );
+		add_filter( 'perfdealer_max_dealers', static fn() => 2 );
+		$draft = $this->dealer( 'draft' );
+		$post  = array(
+			'ID'          => $draft,
+			'post_status' => 'publish',
+		);
+		wp_update_post( $post );
+		$this->assertSame( 'draft', get_post_status( $draft ) );
+		wp_untrash_post( $trashed );
+		$this->assertSame( 'trash', get_post_status( $trashed ) );
+		$this->assertStringContainsString( '2 dealers is the limit', implode( ' ', $this->errors() ) );
+	}
+}

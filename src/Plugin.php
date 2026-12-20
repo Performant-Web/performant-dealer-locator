@@ -29,6 +29,9 @@ final class Plugin {
 		self::$booted = true;
 
 		add_action( 'init', array( DealerType::class, 'init' ) );
+		if ( is_admin() ) {
+			Admin\DealerEditor::init();
+		}
 
 		/**
 		 * Fires once the plugin has booted.
