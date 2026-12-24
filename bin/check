@@ -200,27 +200,24 @@ check_eslint() {
 	if [ "$STATUS" = 0 ]; then
 		report PASS ESLint "$what, $warnings warning(s)" "$SECS"
 	else
+		grep -E '^ +[0-9]+:[0-9]+ +error ' "$LOGS/eslint.log" | head -60 >&2 || true
 		first="$(awk '/^[^ ]/ { file = $0 } /^ +[0-9]+:[0-9]+ +error / { sub(/^ +/, ""); gsub(/  +/, " "); print file ":" $0; exit }' "$LOGS/eslint.log")"
 		first="${first:0:110}"
 		report FAIL ESLint "$what, $errors error(s), $warnings warning(s); first: ${first:-$(tail -n1 "$LOGS/eslint.log")}" "$SECS"
 	fi
 }
 
-# check_jest: the Jest tests in tests/js/ (wp-scripts test-unit-js), when there are any.
+# check_jest: the unit tests in tests/js/ (node's own test runner; Jest isn't in the image), when there are any.
 check_jest() {
 	if [ -z "$(git ls-files -co --exclude-standard -- 'tests/js/*.test.js')" ]; then
 		skip Jest "no JavaScript tests yet"
 		return 0
 	fi
-	if ! in_stack 'test -x node_modules/.bin/wp-scripts' >/dev/null 2>&1; then
-		skip Jest "wp-scripts isn't in this image yet"
-		return 0
-	fi
-	step jest jest.log "node_modules/.bin/wp-scripts test-unit-jest --testMatch '**/tests/js/**/*.test.js'"
+	step jest jest.log "node --test tests/js/*.test.js"
 	if [ "$STATUS" = 0 ]; then
-		report PASS Jest "$(grep -E '^Tests:' "$LOGS/jest.log" | tail -n1)" "$SECS"
+		report PASS Jest "$(grep -E '^# pass' "$LOGS/jest.log" | tail -n1) passed" "$SECS"
 	else
-		report FAIL Jest "$(grep -m1 -E '●' "$LOGS/jest.log" || tail -n1 "$LOGS/jest.log")" "$SECS"
+		report FAIL Jest "$(grep -m1 -E 'not ok|Error' "$LOGS/jest.log" || tail -n1 "$LOGS/jest.log")" "$SECS"
 	fi
 }
 
