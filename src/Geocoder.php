@@ -23,6 +23,13 @@ final class Geocoder {
 	private const LOCK_WAIT = 5.0;
 	private const TIMEOUT   = 10;
 
+	public const QUERY_MIN = 3;
+	public const QUERY_MAX = 100;
+
+	private const VISITOR_PER_MINUTE = 30;
+	private const PAUSE_BLOCKED      = DAY_IN_SECONDS;
+	private const PAUSE_BUSY         = 10 * MINUTE_IN_SECONDS;
+
 	/**
 	 * The address fields in F1 order, with their F1 lengths (0: a country code).
 	 */
@@ -95,25 +102,117 @@ final class Geocoder {
 	}
 
 	/**
+	 * A visitor's address search (F5 use 3), in the route's order: length, cache, pause, the per-minute
+	 * count, then the 1.5-second gap and the lock, which refuse instead of waiting. Only a call counts.
+	 *
+	 * @param string $query What the visitor typed.
+	 * @return array{found:true,lat:float,lng:float}|array{found:false}|array{refused:string}
+	 *         refused: bad_query (length) or busy (a limit).
+	 */
+	public static function visitor( string $query ): array {
+		$query  = self::normalise( $query );
+		$length = mb_strlen( $query );
+		if ( $length < self::QUERY_MIN || $length > self::QUERY_MAX ) {
+			return array( 'refused' => 'bad_query' );
+		}
+		$cached = GeoCache::get( $query );
+		if ( null !== $cached ) {
+			return self::answer( $cached['found'], $cached['lat'], $cached['lng'] );
+		}
+		$now = Clock::now();
+		if ( (int) Dataset::state( 'visitor_pause_until' ) > $now ) {
+			return self::answer( false );
+		}
+		$minute = gmdate( 'YmdHi', (int) $now );
+		$calls  = Dataset::state( 'visitor_minute' ) === $minute ? (int) Dataset::state( 'visitor_calls' ) : 0;
+		if ( $calls >= self::VISITOR_PER_MINUTE ) {
+			return array( 'refused' => 'busy' );
+		}
+		$result = self::find( $query, 'visitor' );
+		if ( ! $result['found'] && 'refused' === $result['code'] ) {
+			return array( 'refused' => 'busy' );
+		}
+		Dataset::set_state( 'visitor_minute', $minute );
+		Dataset::set_state( 'visitor_calls', $calls + 1 );
+		return self::keep( $query, $result );
+	}
+
+	/**
+	 * The visitor query as cached and sent: trimmed, white space runs made one space, lower case.
+	 *
+	 * @param string $query What the visitor typed.
+	 */
+	public static function normalise( string $query ): string {
+		return mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', $query ) ) );
+	}
+
+	/**
+	 * Act on a visitor call's result (F5 table, "Visitor search"): cache found and empty, pause on 403 and 429.
+	 *
+	 * @param string                                                               $query  Normalised query.
+	 * @param array{found:true,lat:float,lng:float}|array{found:false,code:string} $result Result of find().
+	 * @return array{found:true,lat:float,lng:float}|array{found:false}
+	 */
+	private static function keep( string $query, array $result ): array {
+		if ( $result['found'] ) {
+			GeoCache::put( $query, true, $result['lat'], $result['lng'] );
+			return self::answer( true, $result['lat'], $result['lng'] );
+		}
+		$pauses = array(
+			'blocked' => self::PAUSE_BLOCKED,
+			'busy'    => self::PAUSE_BUSY,
+		);
+		if ( 'empty' === $result['code'] ) {
+			GeoCache::put( $query, false, null, null );
+		} elseif ( isset( $pauses[ $result['code'] ] ) ) {
+			Dataset::set_state( 'visitor_pause_until', (int) Clock::now() + $pauses[ $result['code'] ] );
+		}
+		return self::answer( false );
+	}
+
+	/**
+	 * The visitor answer shape.
+	 *
+	 * @param bool       $found Found.
+	 * @param float|null $lat   Latitude.
+	 * @param float|null $lng   Longitude.
+	 * @return array{found:true,lat:float,lng:float}|array{found:false}
+	 */
+	private static function answer( bool $found, ?float $lat = null, ?float $lng = null ): array {
+		if ( ! $found || null === $lat || null === $lng ) {
+			return array( 'found' => false );
+		}
+		return array(
+			'found' => true,
+			'lat'   => $lat,
+			'lng'   => $lng,
+		);
+	}
+
+	/**
 	 * Look an address up.
 	 *
-	 * @param string $address The joined address (F1).
-	 * @param string $purpose What it is for, such as 'dealer'; kept for the uses that come later.
+	 * @param string $address The joined address (F1), or a visitor's normalised query.
+	 * @param string $purpose 'dealer' (waits for the lock and the gap) or 'visitor' (refused instead, with
+	 *                        the countries setting as countrycodes).
 	 * @return array{found:true,lat:float,lng:float}|array{found:false,code:string}
 	 */
 	public static function find( string $address, string $purpose ): array {
-		unset( $purpose );
+		$visitor = 'visitor' === $purpose;
 		$address = trim( $address );
 		if ( '' === $address ) {
 			return self::miss( 'empty' );
 		}
-		if ( ! Lock::acquire( self::LOCK, self::LOCK_WAIT ) ) {
-			return self::miss( 'busy' );
+		if ( ! Lock::acquire( self::LOCK, $visitor ? 0.0 : self::LOCK_WAIT ) ) {
+			return self::miss( $visitor ? 'refused' : 'busy' );
 		}
 		try {
-			self::pace();
+			if ( $visitor && self::early() > 0 ) {
+				return self::miss( 'refused' );
+			}
+			Clock::sleep( self::early() );
 			$answer = Http::get(
-				self::url( $address ),
+				self::url( $address, $visitor ? GeoCache::countries() : array() ),
 				array(
 					'timeout'    => self::TIMEOUT,
 					'user-agent' => self::user_agent(),
@@ -129,18 +228,20 @@ final class Geocoder {
 	/**
 	 * The request address: the geocoder address with its own query kept.
 	 *
-	 * @param string $address The address to find.
+	 * @param string   $address   The address to find.
+	 * @param string[] $countries Country codes to restrict to; none for no restriction.
 	 */
-	public static function url( string $address ): string {
-		$base = (string) Settings::get( 'geocoder_url' );
-		return add_query_arg(
-			array(
-				'format' => 'jsonv2',
-				'limit'  => '1',
-				'q'      => rawurlencode( $address ),
-			),
-			$base
+	public static function url( string $address, array $countries = array() ): string {
+		$base  = (string) Settings::get( 'geocoder_url' );
+		$query = array(
+			'format' => 'jsonv2',
+			'limit'  => '1',
+			'q'      => rawurlencode( $address ),
 		);
+		if ( array() !== $countries ) {
+			$query['countrycodes'] = strtolower( implode( ',', $countries ) );
+		}
+		return add_query_arg( $query, $base );
 	}
 
 	/**
@@ -151,14 +252,14 @@ final class Geocoder {
 	}
 
 	/**
-	 * Wait out the rest of the 1.5 seconds since the last call.
+	 * Seconds left of the 1.5 seconds since the last call (0 or less: none).
 	 */
-	private static function pace(): void {
+	private static function early(): float {
 		$last = (int) Dataset::state( 'geocoder_last' );
 		if ( $last <= 0 ) {
-			return;
+			return 0.0;
 		}
-		Clock::sleep( self::PACE - ( Clock::now() - $last / 1000000 ) );
+		return self::PACE - ( Clock::now() - $last / 1000000 );
 	}
 
 	/**

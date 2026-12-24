@@ -152,4 +152,18 @@ class LocatorTest extends WP_UnitTestCase {
 		$config = $read( Locator::render( array() ) );
 		$this->assertSame( 'https://example.com/to/{lat}/{lng}', $config['directions'] );
 	}
+
+	public function test_address_search_and_the_geocode_address_are_in_the_config(): void {
+		Dataset::store( array( $this->dealer( 'B', array( 'lat' => 1, 'lng' => 2 ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$read   = static function ( string $html ): array {
+			preg_match( '/data-perfdealer="([^"]*)"/', $html, $m );
+			return (array) json_decode( html_entity_decode( $m[1] ), true );
+		};
+		$config = $read( Locator::render( array() ) );
+		$this->assertFalse( $config['addressSearch'] );
+		$this->assertSame( rest_url( 'performant-dealers/v1/geocode' ), $config['geocodeUrl'] );
+
+		\Performant\DealerLocator\Core\Settings::save( array( 'address_search' => true ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertTrue( $read( Locator::render( array() ) )['addressSearch'] );
+	}
 }

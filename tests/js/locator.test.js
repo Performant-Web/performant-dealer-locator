@@ -1,6 +1,6 @@
 const { test } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
-const { search, formatDistance } = require( '../../assets/locator.js' );
+const { search, formatDistance, wantsGeocode } = require( '../../assets/locator.js' );
 
 const dealers = [
 	{ id: 1, name: 'Toronto Front', city: 'Toronto', region: 'ON', postcode: 'M5V 2T6', country: 'CA', lat: 43.6414, lng: -79.3894, categories: [ 1 ] },
@@ -78,4 +78,29 @@ test( 'distance is shown with one decimal under 10 and whole from 10', () => {
 	assert.equal( formatDistance( 3.24, 'km', 'en' ), '3.2 km' );
 	assert.equal( formatDistance( 48.4, 'mi', 'en' ), '48 mi' );
 	assert.equal( formatDistance( 0, 'km', 'en' ), '0 km' );
+} );
+
+test( 'rule 6 is tried only when on, nothing matched and the query is 3 to 100 characters', () => {
+	assert.equal( wantsGeocode( true, '100 King St W Toronto', false ), true );
+	assert.equal( wantsGeocode( false, '100 King St W Toronto', false ), false );
+	assert.equal( wantsGeocode( true, 'Toronto', true ), false );
+	assert.equal( wantsGeocode( true, ' ab  ', false ), false );
+	assert.equal( wantsGeocode( true, 'a  b', false ), true );
+	assert.equal( wantsGeocode( true, 'x'.repeat( 100 ), false ), true );
+	assert.equal( wantsGeocode( true, 'x'.repeat( 101 ), false ), false );
+	assert.equal( wantsGeocode( true, '', false ), false );
+} );
+
+test( 'a found point sorts the results from it', () => {
+	const query = '100 King St W Toronto';
+	assert.equal( search( { ...base, query } ).found, false );
+	const r = search( { ...base, query, origin: { lat: 43.648, lng: -79.385 } } );
+	assert.deepEqual( names( r ), [ 'Toronto Front', 'Toronto Danforth' ] );
+	assert.ok( r.items[ 0 ].distance < r.items[ 1 ].distance );
+	assert.equal( r.fallback, false );
+} );
+
+test( 'found: false leaves the no-dealer state', () => {
+	const r = search( { ...base, query: '100 King St W Toronto', origin: null } );
+	assert.equal( r.found, false );
 } );
