@@ -43,6 +43,9 @@ final class Plugin {
 		Rest::init();
 		Front\Embed::init();
 		Lifecycle::register_hooks();
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'performant-dealers', Cli::class );
+		}
 
 		/**
 		 * Fires once the plugin has booted.
