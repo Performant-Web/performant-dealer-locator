@@ -29,16 +29,27 @@ test( 'nothing within the radius gives the three nearest with the flag', () => {
 } );
 
 test( 'a ticked category narrows before the rules', () => {
-	const r = search( { ...base, query: 'm', categories: [ 1 ] } );
-	assert.ok( ! names( r ).includes( 'Toronto Danforth' ) );
-	const p = search( { ...base, query: 'm4c', categories: [ 1 ] } );
-	// M4C is in category 2 only: with category 1 the postcode rule has no 2-character match.
-	assert.ok( ! names( p ).includes( 'Toronto Danforth' ) );
+	// 'm5' matches Toronto Front's postcode (2 characters) with no category ticked.
+	assert.equal( names( search( { ...base, query: 'm5' } ) )[ 0 ], 'Toronto Front' );
+	// Category 2 holds only Toronto Danforth (M4C), so the postcode rule has no 2-character match
+	// and Toronto Front must not come back.
+	const r = search( { ...base, query: 'm5', categories: [ 2 ] } );
+	assert.equal( r.found, false );
+	assert.deepEqual( names( r ), [] );
 } );
 
 test( 'the postcode origin comes from the category dealers only', () => {
-	const r = search( { ...base, query: 'm', categories: [ 1 ], dealers: dealers.concat( { id: 9, name: 'Montreal', city: 'Montreal', postcode: 'H2X 1A1', lat: 45.5, lng: -73.57, categories: [ 2 ] } ) } );
-	assert.ok( ! names( r ).includes( 'Montreal' ) );
+	const montreal = { id: 9, name: 'Montreal Shop', city: 'Montreal', region: 'QC', postcode: 'M5V 9Z9', country: 'CA', lat: 45.5, lng: -73.57, categories: [ 2 ] };
+	const all = dealers.concat( montreal );
+	// Montreal Shop shares the M5V prefix but is in category 2: with category 1 ticked the origin is
+	// Toronto Front's own point and Montreal Shop is not listed.
+	const narrowed = search( { ...base, dealers: all, query: 'm5v', categories: [ 1 ] } );
+	assert.deepEqual( names( narrowed ), [ 'Toronto Front' ] );
+	assert.ok( Math.abs( narrowed.items[ 0 ].distance ) < 0.001 );
+	// Without the category both shops match, so the origin moves between them and Montreal Shop is listed.
+	const open = search( { ...base, dealers: all, query: 'm5v' } );
+	assert.ok( names( open ).includes( 'Montreal Shop' ) );
+	assert.ok( open.items[ 0 ].distance > 1 );
 } );
 
 test( 'a located and an unlocated city match: located first with distance', () => {
