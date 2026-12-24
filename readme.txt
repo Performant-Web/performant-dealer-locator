@@ -27,3 +27,4 @@ Turns an address into a location. The address is sent when the owner clicks "Loo
 
 = 0.1.0 =
 * In development.
+* New: the Dealer Locator block and the `[performant_dealer_locator]` shortcode, with a no-JavaScript dealer list.

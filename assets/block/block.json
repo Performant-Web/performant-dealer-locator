@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "performant/dealer-locator",
+	"title": "Dealer Locator",
+	"category": "widgets",
+	"icon": "location-alt",
+	"description": "A searchable list of your dealers.",
+	"textdomain": "performant-dealer-locator",
+	"attributes": {
+		"radius": { "type": "number" },
+		"categories": { "type": "array", "items": { "type": "number" }, "default": [] },
+		"showMap": { "type": "string" }
+	},
+	"supports": { "html": false },
+	"editorScript": "file:./edit.js"
+}

@@ -1,0 +1,214 @@
+<?php
+/**
+ * The locator's server markup: the form, the empty state and the no-JavaScript list (SPEC F4).
+ *
+ * @package Performant\DealerLocator
+ */
+
+namespace Performant\DealerLocator\Front;
+
+use Performant\DealerLocator\Core\Settings;
+use Performant\DealerLocator\Countries;
+use Performant\DealerLocator\Dataset;
+
+/**
+ * Prints one locator. The search itself is assets/locator.js; this class never reads a private field,
+ * because it reads only the public data.
+ */
+final class Locator {
+
+	private const MAX_LIST = 100;
+	private const STYLE    = 'perfdealer-locator';
+
+	/**
+	 * Locators printed so far in this request.
+	 *
+	 * @var int
+	 */
+	private static int $count = 0;
+
+	/**
+	 * Every front-end string, translatable and filterable.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function labels(): array {
+		// phpcs:disable WordPress.Arrays.MultipleStatementAlignment -- Translator comments split the groups.
+		$labels = array(
+			'search_label' => __( 'Postcode, city or dealer name', 'performant-dealer-locator' ),
+			'radius_label' => __( 'Distance', 'performant-dealer-locator' ),
+			'categories' => __( 'Categories', 'performant-dealer-locator' ),
+			'search' => __( 'Search', 'performant-dealer-locator' ),
+			'locate' => __( 'Use my location', 'performant-dealer-locator' ),
+			'show_map' => __( 'Show map', 'performant-dealer-locator' ),
+			'directions' => __( 'Directions', 'performant-dealer-locator' ),
+			'loading' => __( 'Loading dealers…', 'performant-dealer-locator' ),
+			'load_failed' => __( 'The dealer list could not be loaded. Try again.', 'performant-dealer-locator' ),
+			'retry' => __( 'Retry', 'performant-dealer-locator' ),
+			/* translators: %s: the search the visitor typed. */
+			'not_found' => __( "No dealer found for '%s'. Try a postcode or a city, or use your location.", 'performant-dealer-locator' ),
+			'no_location' => __( "Your browser didn't share a location. Type a postcode or city instead.", 'performant-dealer-locator' ),
+			'none' => __( 'No dealers are listed yet.', 'performant-dealer-locator' ),
+			/* translators: 1: results shown, 2: results found. */
+			'showing' => __( 'Showing %1$d of %2$d', 'performant-dealer-locator' ),
+			/* translators: %s: the radius with its unit, such as "50 km". */
+			'none_within' => __( 'No dealer within %s. The nearest are:', 'performant-dealer-locator' ),
+			'no_js' => __( 'Our dealers', 'performant-dealer-locator' ),
+		);
+		// phpcs:enable WordPress.Arrays.MultipleStatementAlignment
+		/**
+		 * Filters the locator's labels.
+		 *
+		 * @param array<string,string> $labels Key => text.
+		 */
+		$filtered = apply_filters( 'perfdealer_labels', $labels );
+		return array_map( 'strval', array_merge( $labels, (array) $filtered ) );
+	}
+
+	/**
+	 * The locator for clean attributes (see Embed::clean()).
+	 *
+	 * @param array<string,mixed> $atts radius, categories (ids), show_map.
+	 */
+	public static function render( array $atts ): string {
+		$data    = json_decode( Dataset::get(), true );
+		$data    = is_array( $data ) ? $data : array();
+		$limit   = array_map( 'intval', (array) ( $atts['categories'] ?? array() ) );
+		$dealers = self::dealers( (array) ( $data['dealers'] ?? array() ), $limit );
+		$labels  = self::labels();
+
+		self::enqueue();
+		++self::$count;
+		$id = 'perfdealer-locator-' . self::$count;
+
+		if ( array() === $dealers ) {
+			return '<div class="perfdealer-locator" id="' . esc_attr( $id ) . '"><p>' . esc_html( $labels['none'] ) . '</p></div>';
+		}
+
+		$unit   = (string) Settings::get( 'unit' );
+		$config = array(
+			'endpoint'      => rest_url( 'performant-dealers/v1/dealers' ),
+			'radius'        => (int) ( $atts['radius'] ?? Settings::get( 'radius' ) ),
+			'unit'          => $unit,
+			'results'       => (int) Settings::get( 'results' ),
+			'categories'    => $limit,
+			'showMap'       => (string) ( $atts['show_map'] ?? 'button' ),
+			'addressSearch' => (bool) Settings::get( 'address_search' ),
+			'labels'        => $labels,
+		);
+
+		$html  = '<div class="perfdealer-locator" id="' . esc_attr( $id ) . '" data-perfdealer="' . esc_attr( (string) wp_json_encode( $config ) ) . '">';
+		$html .= self::form( $id, $config, $labels, self::categories( (array) ( $data['categories'] ?? array() ), $limit ) );
+		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
+		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ) ) . '</noscript>';
+		return $html . '</div>';
+	}
+
+	/**
+	 * Published dealers in the limit's categories, by name (the data is already sorted), 100 at most is applied later.
+	 *
+	 * @param array<int,array<string,mixed>> $dealers Public records.
+	 * @param int[]                          $limit   Category ids; empty for all.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private static function dealers( array $dealers, array $limit ): array {
+		if ( array() === $limit ) {
+			return $dealers;
+		}
+		return array_values(
+			array_filter(
+				$dealers,
+				static fn( $dealer ) => array() !== array_intersect( $limit, (array) ( $dealer['categories'] ?? array() ) )
+			)
+		);
+	}
+
+	/**
+	 * Categories to offer: the block's own when it sets some.
+	 *
+	 * @param array<int,array{id:int,name:string}> $all   Categories in the data.
+	 * @param int[]                                $limit Block categories.
+	 * @return array<int,array{id:int,name:string}>
+	 */
+	private static function categories( array $all, array $limit ): array {
+		if ( array() === $limit ) {
+			return $all;
+		}
+		return array_values( array_filter( $all, static fn( $term ) => in_array( (int) $term['id'], $limit, true ) ) );
+	}
+
+	/**
+	 * The search form, hidden until the script reveals it.
+	 *
+	 * @param string                               $id         Container id.
+	 * @param array<string,mixed>                  $config     Config.
+	 * @param array<string,string>                 $labels     Labels.
+	 * @param array<int,array{id:int,name:string}> $categories Checkboxes.
+	 */
+	private static function form( string $id, array $config, array $labels, array $categories ): string {
+		$html  = '<form role="search" hidden>';
+		$html .= '<p><label for="' . esc_attr( $id ) . '-q">' . esc_html( $labels['search_label'] ) . '</label> ';
+		$html .= '<input type="search" id="' . esc_attr( $id ) . '-q" name="q" autocomplete="off"></p>';
+		$html .= '<p><label for="' . esc_attr( $id ) . '-r">' . esc_html( $labels['radius_label'] ) . '</label> <select id="' . esc_attr( $id ) . '-r" name="radius">';
+		foreach ( array( 10, 25, 50, 100, 250 ) as $radius ) {
+			$html .= '<option value="' . $radius . '"' . selected( $radius, $config['radius'], false ) . '>' . esc_html( $radius . ' ' . $config['unit'] ) . '</option>';
+		}
+		$html .= '</select></p>';
+		if ( array() !== $categories ) {
+			$html .= '<fieldset><legend>' . esc_html( $labels['categories'] ) . '</legend>';
+			foreach ( $categories as $term ) {
+				$box   = $id . '-c' . (int) $term['id'];
+				$html .= '<label for="' . esc_attr( $box ) . '"><input type="checkbox" id="' . esc_attr( $box ) . '" name="categories[]" value="' . (int) $term['id'] . '"> ' . esc_html( $term['name'] ) . '</label> ';
+			}
+			$html .= '</fieldset>';
+		}
+		$html .= '<p><button type="submit">' . esc_html( $labels['search'] ) . '</button> ';
+		$html .= '<button type="button" data-action="locate">' . esc_html( $labels['locate'] ) . '</button> ';
+		$html .= '<button type="button" data-action="map">' . esc_html( $labels['show_map'] ) . '</button></p>';
+		return $html . '</form>';
+	}
+
+	/**
+	 * The dealer list for visitors without JavaScript: by name, 100 at most.
+	 *
+	 * @param array<int,array<string,mixed>> $dealers   Dealers.
+	 * @param array<string,string>           $countries Code => name.
+	 */
+	private static function list( array $dealers, array $countries ): string {
+		$html = '<ul class="perfdealer-list">';
+		foreach ( array_slice( $dealers, 0, self::MAX_LIST ) as $dealer ) {
+			$html .= '<li><strong>' . esc_html( (string) $dealer['name'] ) . '</strong>';
+			foreach ( array( 'address1', 'address2' ) as $key ) {
+				$html .= isset( $dealer[ $key ] ) ? '<br>' . esc_html( (string) $dealer[ $key ] ) : '';
+			}
+			$place = trim( implode( ' ', array_filter( array( $dealer['city'] ?? '', $dealer['region'] ?? '', $dealer['postcode'] ?? '' ) ) ) );
+			$html .= '' !== $place ? '<br>' . esc_html( $place ) : '';
+			if ( isset( $dealer['country'] ) ) {
+				$name  = $countries[ $dealer['country'] ] ?? Countries::name( (string) $dealer['country'] );
+				$html .= '<br>' . esc_html( '' !== $name ? $name : (string) $dealer['country'] );
+			}
+			if ( isset( $dealer['phone'] ) ) {
+				$html .= '<br><a href="' . esc_url( 'tel:' . preg_replace( '/[^0-9+]/', '', (string) $dealer['phone'] ) ) . '">' . esc_html( (string) $dealer['phone'] ) . '</a>';
+			}
+			if ( isset( $dealer['email'] ) ) {
+				$html .= '<br><a href="' . esc_url( 'mailto:' . $dealer['email'] ) . '">' . esc_html( (string) $dealer['email'] ) . '</a>';
+			}
+			if ( isset( $dealer['website'] ) ) {
+				$html .= '<br><a href="' . esc_url( (string) $dealer['website'] ) . '">' . esc_html( (string) $dealer['website'] ) . '</a>';
+			}
+			$html .= isset( $dealer['hours'] ) ? '<br>' . nl2br( esc_html( (string) $dealer['hours'] ) ) : '';
+			$html .= '</li>';
+		}
+		return $html . '</ul>';
+	}
+
+	/**
+	 * Load the stylesheet, registered once per request; only a render gets here.
+	 */
+	private static function enqueue(): void {
+		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
+			wp_register_style( self::STYLE, plugins_url( 'assets/locator.css', PERFDEALER_FILE ), array(), PERFDEALER_VERSION );
+		}
+		wp_enqueue_style( self::STYLE );
+	}
+}

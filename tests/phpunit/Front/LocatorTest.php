@@ -1,0 +1,140 @@
+<?php
+/**
+ * Front\Locator: the server markup.
+ *
+ * @package Performant\DealerLocator
+ */
+
+namespace Performant\DealerLocator\Tests\Front;
+
+use Performant\DealerLocator\Dataset;
+use Performant\DealerLocator\Front\Embed;
+use Performant\DealerLocator\Front\Locator;
+use WP_UnitTestCase;
+
+/**
+ * Covers Locator.
+ */
+class LocatorTest extends WP_UnitTestCase {
+
+	public function set_up(): void {
+		parent::set_up();
+		delete_option( Dataset::OPTION );
+		delete_option( Dataset::VERSION_OPTION );
+	}
+
+	/**
+	 * Create a dealer and return its public record.
+	 *
+	 * @param string              $name Name.
+	 * @param array<string,mixed> $meta Meta without prefix.
+	 * @param int[]               $cats Term ids.
+	 * @return array<string,mixed>
+	 */
+	private function dealer( string $name, array $meta = array(), array $cats = array() ): array {
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => $name ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		foreach ( $meta as $key => $value ) {
+			update_post_meta( $id, '_perfdealer_' . $key, $value );
+		}
+		if ( $cats ) {
+			wp_set_object_terms( $id, $cats, 'perfdealer_category' );
+		}
+		return Dataset::dealer( get_post( $id ) );
+	}
+
+	private function term( string $name ): int {
+		return (int) self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category', 'name' => $name ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+	}
+
+	private function render( array $atts = array() ): string {
+		return Locator::render( Embed::clean( $atts ) );
+	}
+
+	public function test_form_has_label_and_radius_defaults_to_the_setting(): void {
+		Dataset::store( array( $this->dealer( 'A' ) ) );
+		$html = $this->render();
+		$this->assertStringContainsString( 'Postcode, city or dealer name</label>', $html );
+		$this->assertMatchesRegularExpression( '/<option value="50" selected=\'selected\'>50 km/', $html );
+		$this->assertStringContainsString( '<form role="search" hidden>', $html );
+		$this->assertStringNotContainsString( '<fieldset', $html );
+		$this->assertStringContainsString( 'aria-live="polite"', $html );
+	}
+
+	public function test_category_boxes_only_the_blocks_own(): void {
+		$one = $this->term( 'East' );
+		$two = $this->term( 'West' );
+		Dataset::store( array( $this->dealer( 'A', array(), array( $one ) ), $this->dealer( 'B', array(), array( $two ) ) ) );
+
+		$all = $this->render();
+		$this->assertStringContainsString( 'East', $all );
+		$this->assertStringContainsString( 'West', $all );
+
+		$limited = $this->render( array( 'categories' => (string) $one ) );
+		$this->assertStringContainsString( 'East', $limited );
+		$this->assertStringNotContainsString( 'West', $limited );
+		$this->assertStringNotContainsString( '>B</strong>', $limited );
+	}
+
+	public function test_noscript_list_is_capped_and_has_no_private_field(): void {
+		$records = array();
+		for ( $i = 1; $i <= 101; $i++ ) {
+			$records[] = $this->dealer(
+				sprintf( 'Dealer %03d', $i ),
+				array(
+					'city'          => 'Ottawa',
+					'country'       => 'CA',
+					'phone'         => '613 555 0101',
+					'show_phone'    => 1,
+					'private_email' => 'secret@example.com',
+					'private_notes' => 'hush-notes',
+					'key'           => 'import-key-xyz',
+				)
+			);
+		}
+		Dataset::store( $records );
+		$html = $this->render();
+		$this->assertSame( 100, substr_count( $html, '<li>' ) );
+		$this->assertStringContainsString( 'Dealer 001', $html );
+		$this->assertStringNotContainsString( 'Dealer 101', $html );
+		$this->assertStringContainsString( 'href="tel:6135550101"', $html );
+		foreach ( array( 'secret@example.com', 'hush-notes', 'import-key-xyz' ) as $private ) {
+			$this->assertStringNotContainsString( $private, $html );
+		}
+	}
+
+	public function test_no_dealers_shows_only_the_message(): void {
+		$html = $this->render();
+		$this->assertStringContainsString( 'No dealers are listed yet.', $html );
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertStringNotContainsString( '<noscript', $html );
+	}
+
+	public function test_label_filter_changes_output(): void {
+		Dataset::store( array( $this->dealer( 'A' ) ) );
+		add_filter(
+			'perfdealer_labels',
+			static function ( $labels ) {
+				$labels['search'] = 'Find it';
+				return $labels;
+			}
+		);
+		$this->assertStringContainsString( '>Find it</button>', $this->render() );
+	}
+
+	public function test_page_costs_one_query_at_most(): void {
+		Dataset::store( array( $this->dealer( 'A' ) ) );
+		update_option( 'perfdealer_settings', array( 'unit' => 'km' ), true ); // Saved settings are autoloaded.
+		rest_url(); // Core's own option reads are not ours.
+		wp_load_alloptions();
+		wp_cache_delete( Dataset::OPTION, 'options' );
+		$seen = array();
+		$log  = static function ( $query ) use ( &$seen ) {
+			$seen[] = $query;
+			return $query;
+		};
+		add_filter( 'query', $log );
+		$this->render();
+		remove_filter( 'query', $log );
+		$this->assertLessThanOrEqual( 1, count( $seen ), implode( "\n", $seen ) );
+	}
+}
