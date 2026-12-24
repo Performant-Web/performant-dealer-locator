@@ -9,11 +9,13 @@
 
 namespace Performant\DealerLocator\Tests\Import;
 
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
 use Performant\DealerLocator\Import\Runner;
 use Performant\DealerLocator\Jobs\ImportJob;
+use Performant\DealerLocator\Lifecycle;
 use WP_UnitTestCase;
 
 /**
@@ -25,6 +27,7 @@ class RunnerTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
+		Lifecycle::ensure_table();
 		foreach ( array( 'import', 'dataset' ) as $name ) {
 			delete_option( 'perfdealer_job_' . $name );
 		}
@@ -235,6 +238,41 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $report['added'] );
 		$this->assertSame( 2, $report['skipped'] );
 		$this->assertStringContainsString( 'limit of 5', $report['skipped_rows'][0]['reason'] );
+	}
+
+	public function test_a_finished_run_writes_one_import_row_with_counts_only_and_a_dry_run_none(): void {
+		global $wpdb;
+		$wpdb->query( 'DELETE FROM `' . Events::table_name() . '`' ); // phpcs:ignore WordPress.DB
+		$path = $this->fixture( 'rows-450.csv' );
+		$this->assertTrue( Runner::start_dry_run( $path, array( 'name', 'city' ) ) );
+		$this->drive();
+		$this->assertSame( array(), Events::latest( 10 ) );
+		$this->assertTrue( Runner::start_run( $path, false ) );
+		$this->drive();
+		$rows   = Events::latest( 10 );
+		$report = Runner::report();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'import', $rows[0]['type'] );
+		$this->assertSame( (int) $report['added'], $rows[0]['data']['added'] );
+		$this->assertSame( (int) $report['skipped'], $rows[0]['data']['skipped'] );
+		$this->assertFalse( $rows[0]['data']['cancelled'] );
+		$this->assertStringNotContainsString( basename( $path ), $rows[0]['message'] . wp_json_encode( $rows[0]['data'] ) );
+	}
+
+	public function test_a_cancelled_run_writes_one_row_with_cancelled_true(): void {
+		global $wpdb;
+		$wpdb->query( 'DELETE FROM `' . Events::table_name() . '`' ); // phpcs:ignore WordPress.DB
+		$path = $this->fixture( 'rows-450.csv' );
+		$this->assertTrue( Runner::start_dry_run( $path, array( 'name', 'city' ) ) );
+		$this->drive();
+		$this->assertTrue( Runner::start_run( $path, false ) );
+		do_action( Jobs::HOOK, 'import' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		Jobs::cancel( 'import' );
+		do_action( Jobs::HOOK, 'import' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$rows = Events::latest( 10 );
+		$this->assertCount( 1, $rows );
+		$this->assertTrue( $rows[0]['data']['cancelled'] );
+		$this->assertStringContainsString( 'cancelled after 200 of 450', $rows[0]['message'] );
 	}
 
 	public function test_cancel_after_first_batch_keeps_200_and_builds_once(): void {

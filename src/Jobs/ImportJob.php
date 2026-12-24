@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Jobs;
 
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
@@ -360,8 +361,28 @@ final class ImportJob {
 	 */
 	public static function on_finished( $name, $status ): void {
 		if ( self::NAME === $name && 'run' === ( $status['result']['mode'] ?? '' ) ) {
+			self::log_summary( (array) $status['result'], (bool) ( $status['cancelled'] ?? false ) );
 			Dataset::resume();
 			Runner::delete_stored( (string) ( $status['result']['path'] ?? '' ) );
 		}
+	}
+
+	/**
+	 * One summary entry in the event log: counts only, no dealer details or file names.
+	 *
+	 * @param array<string,mixed> $result    The run's result.
+	 * @param bool                $cancelled Whether it was cancelled.
+	 */
+	private static function log_summary( array $result, bool $cancelled ): void {
+		$keys = array( 'added', 'updated', 'unchanged', 'skipped', 'trashed', 'unlocated' );
+		$data = array();
+		foreach ( $keys as $key ) {
+			$data[ $key ] = (int) ( $result[ $key ] ?? 0 );
+		}
+		$data['cancelled'] = $cancelled;
+		$message           = $cancelled
+			? sprintf( 'Import cancelled after %d of %d rows.', (int) ( $result['rows_done'] ?? 0 ), (int) ( $result['total'] ?? 0 ) )
+			: sprintf( 'Import finished: %d added, %d updated, %d unchanged, %d skipped, %d moved to the trash.', $data['added'], $data['updated'], $data['unchanged'], $data['skipped'], $data['trashed'] );
+		Events::record( 'import', $data, 'info', $message );
 	}
 }

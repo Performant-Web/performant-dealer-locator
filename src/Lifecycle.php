@@ -23,7 +23,7 @@ final class Lifecycle {
 	/**
 	 * Schema version of this release. Migration N below creates what version N needs.
 	 */
-	public const SCHEMA_VERSION = 1;
+	public const SCHEMA_VERSION = 2;
 
 	private const SITES_PER_BATCH = 100;
 
@@ -91,9 +91,9 @@ final class Lifecycle {
 		if ( $stored >= self::SCHEMA_VERSION ) {
 			return;
 		}
-		// Migration 1 creates the table. Later numbers add a branch here.
+		// Migration 1 creates the cache table, 2 adds the event log. ensure_table() creates whatever is missing.
 		for ( $version = $stored + 1; $version <= self::SCHEMA_VERSION; $version++ ) {
-			if ( 1 === $version && ! self::ensure_table() ) {
+			if ( ! self::ensure_table() ) {
 				return; // Tried again on the next visit; the stored version stays.
 			}
 			update_option( self::DB_VERSION_OPTION, (string) $version, true );
@@ -101,19 +101,13 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Create the cache table when missing. Records the database error when that fails.
+	 * Create the cache table and the event log table when missing. Records the database error when that fails.
+	 * Returns true only when both exist.
 	 */
 	public static function ensure_table(): bool {
 		global $wpdb;
-		$table = self::table_name();
-
-		$present = self::table_exists( $table );
-		if ( ! $present ) {
-			require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-			$charset          = $wpdb->get_charset_collate();
-			$wpdb->last_error = '';
-			dbDelta(
-				"CREATE TABLE {$table} (
+		$charset = $wpdb->get_charset_collate();
+		$cache   = 'CREATE TABLE %1$s (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   query_hash CHAR(32) NOT NULL,
   query VARCHAR(100) NOT NULL,
@@ -124,15 +118,32 @@ final class Lifecycle {
   PRIMARY KEY  (id),
   UNIQUE KEY query_hash (query_hash),
   KEY created (created)
-) {$charset};"
-			);
-		}
-		$error = (string) $wpdb->last_error;
+) %2$s;';
+		$log     = 'CREATE TABLE %1$s (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  created DATETIME NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  level VARCHAR(10) NOT NULL,
+  message VARCHAR(255) NOT NULL,
+  data TEXT NULL,
+  PRIMARY KEY  (id),
+  KEY created (created)
+) %2$s;';
+
+		$errors = array_filter(
+			array(
+				self::create_if_missing( self::table_name(), $cache, $charset ),
+				self::create_if_missing( Core\Events::table_name(), $log, $charset ),
+			),
+			static fn( $error ) => null !== $error
+		);
+		$all    = array() === $errors;
+		$error  = (string) reset( $errors );
 
 		$state = get_option( self::STATE_OPTION, array() );
 		$state = is_array( $state ) ? $state : array();
 
-		if ( $present || self::table_exists( $table ) ) {
+		if ( $all ) {
 			if ( isset( $state['table_error'] ) ) {
 				unset( $state['table_error'] );
 				update_option( self::STATE_OPTION, $state, false );
@@ -146,9 +157,30 @@ final class Lifecycle {
 	}
 
 	/**
+	 * Create one table when it is missing.
+	 *
+	 * @param string $table   Full table name.
+	 * @param string $sql     CREATE TABLE with %1$s the name and %2$s the charset.
+	 * @param string $charset Charset and collation clause.
+	 * @return string|null Null when the table exists afterwards, else the database error.
+	 */
+	private static function create_if_missing( string $table, string $sql, string $charset ): ?string {
+		global $wpdb;
+		if ( self::table_exists( $table ) ) {
+			return null;
+		}
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$wpdb->last_error = '';
+		dbDelta( sprintf( $sql, $table, $charset ) );
+		$error = (string) $wpdb->last_error;
+		return self::table_exists( $table ) ? null : $error;
+	}
+
+	/**
 	 * Whether a table exists (SHOW COLUMNS also sees the temporary tables of the test suite).
 	 *
 	 * @param string $table Full table name.
+	 * @phpstan-impure
 	 */
 	public static function table_exists( string $table ): bool {
 		global $wpdb;
@@ -179,8 +211,10 @@ final class Lifecycle {
 	 */
 	public static function on_deleted_site( $site ): void {
 		global $wpdb;
-		$table = $wpdb->get_blog_prefix( (int) $site->blog_id ) . 'perfdealer_geocache';
-		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		foreach ( array( 'perfdealer_geocache', 'perfdealer_log' ) as $name ) {
+			$table = $wpdb->get_blog_prefix( (int) $site->blog_id ) . $name;
+			$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		}
 	}
 
 	/**
@@ -274,6 +308,10 @@ final class Lifecycle {
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'perfdealer_' ) . '%' ) );
 		$table = self::table_name();
 		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
+		if ( ! $keep ) {
+			$log = Core\Events::table_name();
+			$wpdb->query( "DROP TABLE IF EXISTS `{$log}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
+		}
 		// phpcs:enable
 		wp_cache_flush();
 

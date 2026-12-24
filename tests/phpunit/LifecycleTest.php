@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Tests;
 
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Lifecycle;
 use WP_UnitTestCase;
 
@@ -59,7 +60,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 
 		$this->assertTrue( $this->table_exists() );
-		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
 		$this->assertSame( 0, $requests );
 		$columns = $wpdb->get_col( 'SHOW COLUMNS FROM `' . Lifecycle::table_name() . '`' ); // phpcs:ignore WordPress.DB
 		$this->assertSame( array( 'id', 'query_hash', 'query', 'found', 'lat', 'lng', 'created' ), $columns );
@@ -76,7 +77,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 		Lifecycle::activate();
 		Lifecycle::maybe_upgrade();
-		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
 		$this->assertTrue( $this->table_exists() );
 	}
 
@@ -85,7 +86,34 @@ class LifecycleTest extends WP_UnitTestCase {
 		delete_option( 'perfdealer_db_version' );
 		Lifecycle::maybe_upgrade();
 		$this->assertTrue( $this->table_exists() );
-		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+	}
+
+	public function test_activation_creates_the_log_table_and_upgrade_from_1_adds_it() {
+		global $wpdb;
+		$log = Events::table_name();
+		$wpdb->query( "DROP TABLE IF EXISTS `{$log}`" ); // phpcs:ignore WordPress.DB
+		update_option( 'perfdealer_db_version', '1' );
+		Lifecycle::maybe_upgrade();
+		$this->assertTrue( self::has_table( $log ) );
+		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+		$wpdb->query( "DROP TABLE IF EXISTS `{$log}`" ); // phpcs:ignore WordPress.DB
+		Lifecycle::activate();
+		$this->assertTrue( self::has_table( $log ) );
+		$this->assertTrue( self::has_table( Lifecycle::table_name() ) );
+	}
+
+	public function test_uninstall_drops_the_log_unless_keep_data() {
+		Lifecycle::activate();
+		Events::record( 'import', array( 'added' => 1 ) );
+		update_option( 'perfdealer_keep_data', '1' );
+		Lifecycle::uninstall();
+		$this->assertTrue( self::has_table( Events::table_name() ) );
+		$this->assertCount( 1, Events::latest( 5 ) );
+
+		update_option( 'perfdealer_keep_data', '' );
+		Lifecycle::uninstall();
+		$this->assertFalse( self::has_table( Events::table_name() ) );
 	}
 
 	public function test_ensure_table_recreates_and_clears_the_error() {
@@ -257,7 +285,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		switch_to_blog( $site_id );
 		$table = Lifecycle::table_name();
 		$this->assertTrue( self::has_table( $table ) );
-		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
 		restore_current_blog();
 
 		Lifecycle::on_deleted_site( get_site( $site_id ) );
