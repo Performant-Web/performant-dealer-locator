@@ -93,7 +93,8 @@ final class Lifecycle {
 		global $wpdb;
 		$table = self::table_name();
 
-		if ( ! self::table_exists( $table ) ) {
+		$present = self::table_exists( $table );
+		if ( ! $present ) {
 			require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 			$charset          = $wpdb->get_charset_collate();
 			$wpdb->last_error = '';
@@ -117,7 +118,7 @@ final class Lifecycle {
 		$state = get_option( self::STATE_OPTION, array() );
 		$state = is_array( $state ) ? $state : array();
 
-		if ( self::table_exists( $table ) ) {
+		if ( $present || self::table_exists( $table ) ) {
 			if ( isset( $state['table_error'] ) ) {
 				unset( $state['table_error'] );
 				update_option( self::STATE_OPTION, $state, false );

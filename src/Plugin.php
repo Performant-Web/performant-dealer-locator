@@ -31,6 +31,7 @@ final class Plugin {
 		add_action( 'init', array( DealerType::class, 'init' ) );
 		if ( is_admin() ) {
 			Admin\DealerEditor::init();
+			Admin\Screen::init();
 		}
 
 		Core\Jobs::init();
