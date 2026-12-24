@@ -120,9 +120,10 @@ final class Runner {
 		if ( null === $dry ) {
 			return new WP_Error( 'perfdealer_no_dry_run', __( 'Run the dry run for this file first.', 'performant-dealer-locator' ), array( 'status' => 400 ) );
 		}
-		$state          = self::initial_state( 'run', $path, (array) $dry['mapping'], $delete_missing && $dry['has_key_column'], (array) $dry['duplicates'] );
-		$state['total'] = (int) $dry['rows_done'];
-		$started        = self::launch( $state );
+		$state                 = self::initial_state( 'run', $path, (array) $dry['mapping'], $delete_missing && $dry['has_key_column'], (array) $dry['duplicates'] );
+		$state['total']        = (int) $dry['rows_done'];
+		$state['duplicate_of'] = (array) ( $dry['duplicate_of'] ?? array() );
+		$started               = self::launch( $state );
 		if ( true === $started ) {
 			Dataset::pause();
 		}
@@ -233,6 +234,7 @@ final class Runner {
 			'unchanged'      => 0,
 			'skipped'        => 0,
 			'duplicates'     => $duplicates,
+			'duplicate_of'   => array(),
 			'warnings'       => 0,
 			'skipped_rows'   => array(),
 			'warning_rows'   => array(),

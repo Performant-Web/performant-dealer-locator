@@ -39,6 +39,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 * New: CSV export in batches, with every dealer and private field, guarded against formulas, downloaded through an administrator-only route.
 * New: a daily clean-up deletes import and export files older than 24 hours and geocode cache rows older than 90 days.
 * New: the Import and export tab on the Dealer Locator screen: upload, column mapping, dry-run report, import with progress and Cancel, and export with a download link.
+* Fix: a skipped duplicate row names the line that is used ("Line 4 of this file updates the same dealer; that later line is used.").
 * In development.
 * Fix: the External services section now lists each request the site or a browser makes, with its host, what is sent and when.
 * New: the Dealer Locator block and the `[performant_dealer_locator]` shortcode, with a no-JavaScript dealer list.
