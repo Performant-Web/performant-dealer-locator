@@ -408,6 +408,14 @@ final class DealerType {
 	}
 
 	/**
+	 * The message shown when the cap is reached.
+	 */
+	public static function cap_message(): string {
+		/* translators: %s: the dealer limit, formatted. */
+		return sprintf( __( '%s dealers is the limit. To raise it, a developer can use the perfdealer_max_dealers filter.', 'performant-dealer-locator' ), number_format_i18n( self::max() ) );
+	}
+
+	/**
 	 * Published dealers.
 	 */
 	public static function published_count(): int {

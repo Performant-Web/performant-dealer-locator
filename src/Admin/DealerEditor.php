@@ -9,6 +9,7 @@ namespace Performant\DealerLocator\Admin;
 
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Plugin;
 
 /**
  * Everything on WordPress's own dealer screens. Rules live in DealerType::validate().
@@ -31,6 +32,7 @@ final class DealerEditor {
 		add_filter( 'pre_untrash_post', array( self::class, 'guard_untrash' ), 10, 2 );
 		add_action( 'load-post-new.php', array( self::class, 'guard_new' ) );
 		add_action( 'admin_notices', array( self::class, 'notices' ) );
+		add_action( 'pre_get_posts', array( self::class, 'filter_unlocated' ) );
 		add_filter( 'manage_perfdealer_posts_columns', array( self::class, 'columns' ) );
 		add_action( 'manage_perfdealer_posts_custom_column', array( self::class, 'column' ), 10, 2 );
 	}
@@ -313,8 +315,7 @@ final class DealerEditor {
 	 * The cap message.
 	 */
 	private static function cap_message(): string {
-		/* translators: %s: the dealer limit, formatted. */
-		return sprintf( __( '%s dealers is the limit. To raise it, a developer can use the perfdealer_max_dealers filter.', 'performant-dealer-locator' ), number_format_i18n( DealerType::max() ) );
+		return DealerType::cap_message();
 	}
 
 	/**
@@ -352,6 +353,37 @@ final class DealerEditor {
 		foreach ( $errors as $message ) {
 			echo '<div class="notice notice-error"><p>' . esc_html( $message ) . '</p></div>';
 		}
+	}
+
+	/**
+	 * The "without a location" list filter (perfdealer_location=missing), for the capability holder.
+	 *
+	 * @param \WP_Query $query The query.
+	 */
+	public static function filter_unlocated( $query ): void {
+		global $pagenow;
+		if ( ! is_admin() || 'edit.php' !== $pagenow || ! $query->is_main_query() || DealerType::POST_TYPE !== $query->get( 'post_type' ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list filter.
+		$value = isset( $_GET['perfdealer_location'] ) ? sanitize_key( wp_unslash( $_GET['perfdealer_location'] ) ) : '';
+		if ( 'missing' !== $value || ! current_user_can( Plugin::capability() ) ) {
+			return;
+		}
+		$query->set(
+			'meta_query', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_perfdealer_lat',
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => '_perfdealer_lng',
+					'compare' => 'NOT EXISTS',
+				),
+			)
+		);
 	}
 
 	/**
