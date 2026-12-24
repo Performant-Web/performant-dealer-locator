@@ -171,6 +171,33 @@ class DealerEditorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'role="status"', $html );
 	}
 
+	public function test_meta_box_renders_place_on_map_and_hidden_picker() {
+		ob_start();
+		DealerEditor::render( get_post( $this->dealer() ) );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '>Place on map</button>', $html );
+		$this->assertMatchesRegularExpression( '/<div class="perfdealer-picker"[^>]* hidden>/', $html );
+	}
+
+	public function test_editor_script_only_on_dealer_edit_screens_and_no_map_files() {
+		set_current_screen( 'dashboard' );
+		DealerEditor::enqueue();
+		$this->assertFalse( wp_script_is( 'perfdealer-dealer-editor', 'enqueued' ) );
+
+		set_current_screen( 'post' );
+		DealerEditor::enqueue();
+		$this->assertFalse( wp_script_is( 'perfdealer-dealer-editor', 'enqueued' ) );
+
+		set_current_screen( 'perfdealer' );
+		get_current_screen()->base = 'post';
+		DealerEditor::enqueue();
+		$this->assertTrue( wp_script_is( 'perfdealer-dealer-editor', 'enqueued' ) );
+		foreach ( wp_scripts()->queue as $handle ) {
+			$this->assertDoesNotMatchRegularExpression( '/leaflet|map/i', $handle );
+			$this->assertDoesNotMatchRegularExpression( '/leaflet|map\.js/i', (string) wp_scripts()->registered[ $handle ]->src );
+		}
+	}
+
 	public function test_same_coordinates_leave_geo_unchanged() {
 		$id = $this->located( 'lookup' );
 		$this->submit( $id, $this->fields( 'lat', '45.4', 'lng', '-75.7' ) );

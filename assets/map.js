@@ -43,23 +43,23 @@
 		return box;
 	}
 
-	function start( root, area ) {
-		const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
+	/**
+	 * A Leaflet map with the tile layer and the always-visible attribution.
+	 * `onError` runs on a tile error before any tile has loaded.
+	 */
+	function baseMap( area, config, onError ) {
 		const map = L.map( area, { attributionControl: false } ).setView(
 			[ 20, 0 ],
 			2
 		);
-		const markers = L.layerGroup().addTo( map );
-		let byId = {};
 		let loaded = false;
-
 		const tiles = L.tileLayer( config.tileUrl, { maxZoom: 19 } );
 		tiles.on( 'tileload', () => {
 			loaded = true;
 		} );
 		tiles.on( 'tileerror', () => {
 			if ( ! loaded ) {
-				root.dispatchEvent( new CustomEvent( 'perfdealer:maperror' ) );
+				onError();
 			}
 		} );
 		tiles.addTo( map );
@@ -74,6 +74,16 @@
 				url ? '<a href="' + escape( url ) + '">' + text + '</a>' : text
 			)
 			.addTo( map );
+		return map;
+	}
+
+	function start( root, area ) {
+		const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
+		const map = baseMap( area, config, () =>
+			root.dispatchEvent( new CustomEvent( 'perfdealer:maperror' ) )
+		);
+		const markers = L.layerGroup().addTo( map );
+		let byId = {};
 
 		function draw( detail ) {
 			markers.clearLayers();
@@ -120,5 +130,50 @@
 		} );
 	}
 
+	/**
+	 * The editor's "Place on map" picker (SPEC F6): a draggable pin; a click places or moves it.
+	 * options: tileUrl, tileAttribution, tileAttributionUrl, lat, lng (numbers or null),
+	 * onPick( lat, lng ) on each click or drag end, onError().
+	 * Returns { move( lat, lng ) } for the editor's typed coordinates.
+	 */
+	function picker( element, options ) {
+		const has = typeof options.lat === 'number' && typeof options.lng === 'number';
+		const map = baseMap( element, options, options.onError );
+		let pin = null;
+
+		function report() {
+			const at = pin.getLatLng();
+			options.onPick(
+				Number( at.lat.toFixed( 6 ) ),
+				Number( at.lng.toFixed( 6 ) )
+			);
+		}
+
+		function place( lat, lng ) {
+			if ( pin ) {
+				pin.setLatLng( [ lat, lng ] );
+				return;
+			}
+			pin = L.marker( [ lat, lng ], { draggable: true } ).addTo( map );
+			pin.on( 'dragend', report );
+		}
+
+		if ( has ) {
+			place( options.lat, options.lng );
+			map.setView( [ options.lat, options.lng ], 15 );
+		}
+		map.on( 'click', ( event ) => {
+			place( event.latlng.lat, event.latlng.lng );
+			report();
+		} );
+		return {
+			move( lat, lng ) {
+				place( lat, lng );
+				map.setView( [ lat, lng ], Math.max( map.getZoom(), 15 ) );
+			},
+		};
+	}
+
+	start.picker = picker;
 	window.perfdealerMap = start;
 } )();
