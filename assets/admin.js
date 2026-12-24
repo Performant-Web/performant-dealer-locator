@@ -99,6 +99,119 @@
 			} );
 		} );
 	} );
+	// "Look up missing locations" (SPEC F5 use 2), on the Dealers tab and in the import report.
+	function lookupFmt( text, args ) {
+		return text.replace( /%(\d)\$s/g, function ( m, n ) { return String( args[ n - 1 ] ); } );
+	}
+	function lookupLine( text ) {
+		var p = document.createElement( 'p' );
+		p.textContent = text;
+		return p;
+	}
+	function lookupBox( box ) {
+		var t = cfg.i18n.lookup;
+		var start = box.querySelector( '[data-perfdealer-lookup]' );
+		var out = box.querySelector( '[role="status"]' );
+		var timer = null;
+		var bar = document.createElement( 'progress' );
+		var text = lookupLine( '' );
+		var cancel = document.createElement( 'button' );
+		cancel.type = 'button';
+		cancel.className = 'button';
+		cancel.textContent = t.cancel;
+		cancel.addEventListener( 'click', function () {
+			cancel.disabled = true;
+			send( '/jobs/cancel' );
+		} );
+
+		function show( done, total ) {
+			bar.max = total || 1;
+			bar.value = done;
+			text.textContent = lookupFmt( t.progress, [ done, total ] );
+			if ( ! out.contains( bar ) ) {
+				cancel.disabled = false;
+				out.replaceChildren( bar, text, cancel );
+			}
+		}
+		function result( r ) {
+			var kids = [ lookupLine( lookupFmt( t.result, [ r.found, r.failed ] ) ) ];
+			if ( r.remain > 0 ) { kids.push( lookupLine( lookupFmt( t.remain, [ r.remain ] ) ) ); }
+			if ( r.stopped && t[ r.stopped ] ) { kids.push( lookupLine( t[ r.stopped ] ) ); }
+			out.replaceChildren.apply( out, kids );
+			start.hidden = r.remain < 1;
+		}
+		function tick() {
+			fetch( cfg.root + '/status', { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } } )
+				.then( function ( res ) { return res.json(); } )
+				.then( function ( st ) {
+					var job = st.jobs.lookup;
+					if ( job.running ) {
+						show( job.progress.done, job.progress.total );
+						return;
+					}
+					clearInterval( timer );
+					timer = null;
+					start.disabled = !! st.busy;
+					if ( st.lookup && out.contains( bar ) ) { result( st.lookup ); }
+				} ).catch( function () {} );
+		}
+		function watch() {
+			start.disabled = true;
+			if ( ! timer ) { timer = setInterval( tick, 2000 ); }
+			tick();
+		}
+
+		start.addEventListener( 'click', function () {
+			start.disabled = true;
+			send( '/lookup' ).then( function ( r ) {
+				if ( ! r.ok ) {
+					out.replaceChildren( lookupLine( r.data && r.data.code === 'perfdealer_busy' ? t.conflict : ( ( r.data && r.data.message ) || t.network ) ) );
+					return;
+				}
+				if ( ! r.data.started ) {
+					result( { found: 0, failed: 0, remain: 0 } );
+					return;
+				}
+				show( 0, r.data.total );
+				watch();
+			} ).catch( function () {
+				start.disabled = false;
+				out.replaceChildren( lookupLine( t.network ) );
+			} );
+		} );
+		// A run started elsewhere, or before a reload, is followed; another job keeps the button off.
+		fetch( cfg.root + '/status', { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } } )
+			.then( function ( res ) { return res.json(); } )
+			.then( function ( st ) {
+				if ( st.jobs.lookup.running ) {
+					show( st.jobs.lookup.progress.done, st.jobs.lookup.progress.total );
+					watch();
+				} else {
+					start.disabled = !! st.busy;
+				}
+			} ).catch( function () {} );
+	}
+	// The same box, built for the import report.
+	function newLookupBox() {
+		var box = document.createElement( 'div' );
+		var p = document.createElement( 'p' );
+		var b = document.createElement( 'button' );
+		var out = document.createElement( 'div' );
+		b.type = 'button';
+		b.className = 'button';
+		b.textContent = cfg.i18n.lookup.button;
+		b.setAttribute( 'data-perfdealer-lookup', '1' );
+		out.setAttribute( 'role', 'status' );
+		p.appendChild( b );
+		box.append( p, out );
+		lookupBox( box );
+		return box;
+	}
+	var dealersLookup = document.getElementById( 'perfdealer-lookup' );
+	if ( dealersLookup && dealersLookup.querySelector( '[data-perfdealer-lookup]' ) ) {
+		lookupBox( dealersLookup );
+	}
+
 	// The Import and export tab (SPEC F2, F3): the server prints the controls, this drives the steps.
 	var dataEl = document.getElementById( 'perfdealer-import-data' );
 	if ( dataEl ) {
@@ -325,7 +438,7 @@
 				return;
 			}
 			var kids = [ el( 'p', fmt( t.finished, [ r.added, r.updated, r.unchanged, r.skipped, r.trashed ] ), { role: 'status' } ) ];
-			if ( r.unlocated > 0 ) { kids.push( el( 'p', fmt( t.unlocated, [ r.unlocated ] ) ) ); }
+			if ( r.unlocated > 0 ) { kids.push( el( 'p', fmt( t.unlocated, [ r.unlocated ] ) ), newLookupBox() ); }
 			steps.replaceChildren.apply( steps, kids.concat( lists( r ), [ again ] ) );
 		}
 

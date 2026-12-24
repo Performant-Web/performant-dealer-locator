@@ -103,8 +103,12 @@ final class Status {
 			/* translators: %s: number of addresses. */
 			$text .= '. ' . sprintf( _n( '%s address was not found: correct the address or place the dealer on the map', '%s addresses were not found: correct the address or place the dealer on the map', $failed, 'performant-dealer-locator' ), number_format_i18n( $failed ) );
 		}
-		$url = admin_url( 'edit.php?post_type=' . DealerType::POST_TYPE . '&perfdealer_location=missing' );
-		return self::make( 'amber', $text, array( array( __( 'Show them', 'performant-dealer-locator' ), $url ) ) );
+		$url     = admin_url( 'edit.php?post_type=' . DealerType::POST_TYPE . '&perfdealer_location=missing' );
+		$actions = array( array( __( 'Show them', 'performant-dealer-locator' ), $url ) );
+		if ( $missing > $failed ) { // Unlocated and not failed is `none`: a lookup can still find them.
+			$actions[] = array( __( 'Look up missing locations', 'performant-dealer-locator' ), admin_url( 'tools.php?page=performant-dealer-locator#perfdealer-lookup' ) );
+		}
+		return self::make( 'amber', $text, $actions );
 	}
 
 	/**

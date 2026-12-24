@@ -93,6 +93,18 @@ class StatusTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_a_none_dealer_offers_the_lookup() {
+		$this->dealer( false );
+		$actions = Status::line()['actions'];
+		$this->assertSame( 'Look up missing locations', $actions[1][0] );
+		$this->assertStringContainsString( '#perfdealer-lookup', $actions[1][1] );
+	}
+
+	public function test_only_failed_dealers_have_no_lookup_offer() {
+		$this->dealer( false, array( '_perfdealer_geo' => 'failed' ) );
+		$this->assertCount( 1, Status::line()['actions'] );
+	}
+
 	public function test_green_with_build_date() {
 		$this->dealer();
 		Dataset::set_state(
