@@ -337,7 +337,8 @@ let mapPromise = null;
 function loadScript( src ) {
 	return new Promise( ( resolve, reject ) => {
 		const script = document.createElement( 'script' );
-		script.src = src;
+		// Only an http(s) address from the page's own config is ever loaded as a script.
+		script.src = safeUrl( src );
 		script.onload = resolve;
 		script.onerror = reject;
 		document.head.appendChild( script );

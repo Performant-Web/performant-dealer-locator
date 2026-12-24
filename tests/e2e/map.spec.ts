@@ -6,7 +6,7 @@ import { wpCli } from './utils/debug-log';
 const HOME = 'http://localhost:8888';
 
 /** Requests to another host: the admin bar's gravatar is the logged-in test user's, not the visitor's. */
-const outside = ( r: { url: string } ): boolean => /^https?:/.test( r.url ) && ! r.url.startsWith( HOME ) && ! r.url.includes( 'gravatar.com' );
+const outside = ( r: { url: string } ): boolean => /^https?:/.test( r.url ) && ! r.url.startsWith( HOME ) && new URL( r.url ).hostname !== 'secure.gravatar.com';
 
 function settings( tile: string, withPage: boolean ): void {
 	const php = [
