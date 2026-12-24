@@ -9,7 +9,7 @@ import { submitLoginForm } from '../utils/login';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [ '/performant-dealers/v1', '/performant-dealers/v1/dealers', '/performant-dealers/v1/dataset/rebuild' ];
+const REST: string[] = [ '/performant-dealers/v1', '/performant-dealers/v1/dealers', '/performant-dealers/v1/dataset/rebuild', '/performant-dealers/v1/settings' ];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 
@@ -58,5 +58,31 @@ test.describe( 'Org pain suite: our entry points', () => {
 		expect( wrong.status(), 'administrator, wrong nonce' ).toBe( 403 );
 
 		expect( building(), 'no build was started' ).toBe( before );
+	} );
+
+	test( 'refuse the settings route to anyone without the capability and the REST nonce, and save nothing', async ( { page, browser } ) => {
+		const url = '/index.php?rest_route=/performant-dealers/v1/settings';
+		const data = { radius: 10 };
+		const saved = () => wpCli( 'option get perfdealer_settings --format=json' ).trim();
+		const before = saved();
+
+		const anonymous = await ( await browser.newContext( { storageState: { cookies: [], origins: [] } } ) ).request.post( url, { data } );
+		expect( anonymous.status(), 'anonymous' ).toBe( 401 );
+
+		wpCli( 'user create e2e_subscriber e2e_subscriber@example.com --role=subscriber --user_pass=password' );
+		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		const subscriber = await context.newPage();
+		await submitLoginForm( subscriber, 'e2e_subscriber', 'password' );
+		const probe = ( await ( await subscriber.request.get( '/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=wp_rest' ) ).json() ) as Probe;
+		const refused = await subscriber.request.post( url, { data, headers: { 'X-WP-Nonce': probe.nonce } } );
+		expect( refused.status(), 'subscriber with their own nonce' ).toBe( 403 );
+		await context.close();
+		wpCli( 'user delete e2e_subscriber --yes' );
+
+		expect( ( await page.request.post( url, { data } ) ).status(), 'administrator, no nonce' ).toBe( 401 );
+		const wrong = await page.request.post( url, { data, headers: { 'X-WP-Nonce': 'wrongnonce' } } );
+		expect( wrong.status(), 'administrator, wrong nonce' ).toBe( 403 );
+
+		expect( saved(), 'nothing was saved' ).toBe( before );
 	} );
 } );

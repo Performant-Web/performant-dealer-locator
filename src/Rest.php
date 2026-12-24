@@ -8,6 +8,7 @@
 namespace Performant\DealerLocator;
 
 use Performant\DealerLocator\Core\Rest as Base;
+use Performant\DealerLocator\Core\Settings;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -33,6 +34,19 @@ final class Rest {
 	public static function register(): void {
 		Base::open( '/dealers', WP_REST_Server::READABLE, array( self::class, 'dealers' ) );
 		Base::admin( '/dataset/rebuild', WP_REST_Server::CREATABLE, array( self::class, 'rebuild' ) );
+		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
+	}
+
+	/**
+	 * Save the settings in the JSON body; 400 with the field when one is wrong.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function save_settings( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		$done = Settings::save( is_array( $body ) ? $body : array() );
+		return true === $done ? new WP_REST_Response( Settings::all() ) : $done;
 	}
 
 	/**
