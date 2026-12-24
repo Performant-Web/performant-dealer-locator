@@ -23,14 +23,16 @@ function isLocated( dealer ) {
 	return typeof dealer.lat === 'number' && typeof dealer.lng === 'number';
 }
 
-/** Great-circle distance in the unit ('km' or 'mi'). */
+// Great-circle distance in the unit ('km' or 'mi').
 function distance( a, b, unit ) {
 	const rad = Math.PI / 180;
 	const dLat = ( b.lat - a.lat ) * rad;
 	const dLng = ( b.lng - a.lng ) * rad;
 	const h =
 		Math.sin( dLat / 2 ) ** 2 +
-		Math.cos( a.lat * rad ) * Math.cos( b.lat * rad ) * Math.sin( dLng / 2 ) ** 2;
+		Math.cos( a.lat * rad ) *
+			Math.cos( b.lat * rad ) *
+			Math.sin( dLng / 2 ) ** 2;
 	const km = 2 * EARTH_KM * Math.asin( Math.min( 1, Math.sqrt( h ) ) );
 	return unit === 'mi' ? km / KM_PER_MILE : km;
 }
@@ -40,8 +42,12 @@ function centre( dealers ) {
 	if ( ! located.length ) {
 		return null;
 	}
-	const sum = ( key ) => located.reduce( ( total, d ) => total + d[ key ], 0 );
-	return { lat: sum( 'lat' ) / located.length, lng: sum( 'lng' ) / located.length };
+	const sum = ( key ) =>
+		located.reduce( ( total, d ) => total + d[ key ], 0 );
+	return {
+		lat: sum( 'lat' ) / located.length,
+		lng: sum( 'lng' ) / located.length,
+	};
 }
 
 function prefixLength( a, b ) {
@@ -56,39 +62,53 @@ function byName( lang ) {
 	return ( a, b ) => String( a.name ).localeCompare( String( b.name ), lang || undefined );
 }
 
-/** Narrow by categories: a dealer matches when it has any of them. */
+// Narrow by categories: a dealer matches when it has any of them.
 function narrow( dealers, categories ) {
 	if ( ! categories || ! categories.length ) {
 		return dealers;
 	}
-	return dealers.filter( ( d ) => ( d.categories || [] ).some( ( id ) => categories.includes( id ) ) );
+	return dealers.filter( ( d ) =>
+		( d.categories || [] ).some( ( id ) => categories.includes( id ) )
+	);
 }
 
-/** Rules 1 to 5: the first that matches decides. Returns { dealers, origin }. */
+// Rules 1 to 5: the first that matches decides. Returns { dealers, origin }.
 function match( dealers, query, countries ) {
 	const q = normalize( query );
 	const flat = compact( query );
-	const withOrigin = ( found ) => ( { dealers: found, origin: centre( found ) } );
+	const withOrigin = ( found ) => ( {
+		dealers: found,
+		origin: centre( found ),
+	} );
 
 	if ( /\d/.test( q ) && q.split( /\s+/ ).length <= 2 && flat.length <= 10 ) {
-		const lengths = dealers.map( ( d ) => prefixLength( compact( d.postcode ), flat ) );
+		const lengths = dealers.map( ( d ) =>
+			prefixLength( compact( d.postcode ), flat )
+		);
 		const best = Math.max( 0, ...lengths );
 		if ( best >= 2 ) {
-			return withOrigin( dealers.filter( ( d, i ) => lengths[ i ] === best ) );
+			return withOrigin(
+				dealers.filter( ( d, i ) => lengths[ i ] === best )
+			);
 		}
 	}
 	if ( q.length >= 3 ) {
-		const found = dealers.filter( ( d ) => normalize( d.city ).startsWith( q ) );
+		const found = dealers.filter( ( d ) =>
+			normalize( d.city ).startsWith( q )
+		);
 		if ( found.length ) {
 			return withOrigin( found );
 		}
 	}
-	let found = dealers.filter( ( d ) => d.region && normalize( d.region ) === q );
+	let found = dealers.filter(
+		( d ) => d.region && normalize( d.region ) === q
+	);
 	if ( ! found.length ) {
 		found = dealers.filter(
 			( d ) =>
 				d.country &&
-				( normalize( d.country ) === q || normalize( ( countries || {} )[ d.country ] ) === q )
+				( normalize( d.country ) === q ||
+					normalize( ( countries || {} )[ d.country ] ) === q )
 		);
 	}
 	if ( ! found.length && q.length >= 2 ) {
@@ -97,11 +117,18 @@ function match( dealers, query, countries ) {
 	return { dealers: found, origin: null };
 }
 
-/**
- * The whole search. `origin` (from the browser's position) skips the rules.
- * Returns { items: [ { dealer, distance|null } ], total, fallback, found }.
- */
-function search( { dealers, countries, query, categories, radius, unit, origin, lang } ) {
+// The whole search. `origin` (from the browser's position) skips the rules.
+// Returns { items: [ { dealer, distance|null } ], total, fallback, found }.
+function search( {
+	dealers,
+	countries,
+	query,
+	categories,
+	radius,
+	unit,
+	origin,
+	lang,
+} ) {
 	const set = narrow( dealers || [], categories );
 	const sort = byName( lang );
 	let matched;
@@ -117,26 +144,46 @@ function search( { dealers, countries, query, categories, radius, unit, origin, 
 	}
 	if ( ! from ) {
 		const sorted = matched.slice().sort( sort );
-		return { items: sorted.map( ( dealer ) => ( { dealer, distance: null } ) ), total: sorted.length, fallback: false, found: sorted.length > 0 };
+		return {
+			items: sorted.map( ( dealer ) => ( { dealer, distance: null } ) ),
+			total: sorted.length,
+			fallback: false,
+			found: sorted.length > 0,
+		};
 	}
 	const near = set
 		.filter( isLocated )
-		.map( ( dealer ) => ( { dealer, distance: distance( from, dealer, unit ) } ) )
+		.map( ( dealer ) => ( {
+			dealer,
+			distance: distance( from, dealer, unit ),
+		} ) )
 		.sort( ( a, b ) => a.distance - b.distance );
 	const within = near.filter( ( item ) => item.distance <= radius );
 	if ( ! within.length ) {
 		const nearest = near.slice( 0, NEAREST );
-		return { items: nearest, total: nearest.length, fallback: true, found: nearest.length > 0 };
+		return {
+			items: nearest,
+			total: nearest.length,
+			fallback: true,
+			found: nearest.length > 0,
+		};
 	}
-	const unlocated = matched.filter( ( d ) => ! isLocated( d ) ).sort( sort ).map( ( dealer ) => ( { dealer, distance: null } ) );
+	const unlocated = matched
+		.filter( ( d ) => ! isLocated( d ) )
+		.sort( sort )
+		.map( ( dealer ) => ( { dealer, distance: null } ) );
 	const items = within.concat( unlocated );
 	return { items, total: items.length, fallback: false, found: true };
 }
 
 function formatDistance( value, unit, lang ) {
 	const digits = value < 10 && value > 0 ? 1 : 0;
-	const number = new Intl.NumberFormat( lang || undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 } );
-	return number.format( digits ? Math.round( value * 10 ) / 10 : Math.round( value ) ) + ' ' + unit;
+	const number = new Intl.NumberFormat( lang || undefined, {
+		maximumFractionDigits: digits,
+		minimumFractionDigits: 0,
+	} );
+	const rounded = digits ? Math.round( value * 10 ) / 10 : Math.round( value );
+	return number.format( rounded ) + ' ' + unit;
 }
 
 /* ---- The page ---- */
@@ -165,7 +212,9 @@ function el( tag, text, attrs ) {
 	if ( text ) {
 		node.textContent = text;
 	}
-	Object.keys( attrs || {} ).forEach( ( key ) => node.setAttribute( key, attrs[ key ] ) );
+	Object.keys( attrs || {} ).forEach( ( key ) =>
+		node.setAttribute( key, attrs[ key ] )
+	);
 	return node;
 }
 
@@ -181,21 +230,36 @@ function renderDealer( item, config, data ) {
 	const d = item.dealer;
 	const lang = document.documentElement.lang;
 	const li = el( 'li' );
+	const place = [ d.city, d.region, d.postcode ].filter( Boolean ).join( ' ' );
 	const lines = [
 		[ el( 'strong', d.name ) ],
 		d.address1 && [ document.createTextNode( d.address1 ) ],
 		d.address2 && [ document.createTextNode( d.address2 ) ],
-		[ d.city, d.region, d.postcode ].filter( Boolean ).length && [
-			document.createTextNode( [ d.city, d.region, d.postcode ].filter( Boolean ).join( ' ' ) ),
+		place && [ document.createTextNode( place ) ],
+		d.country && [
+			document.createTextNode(
+				( data.countries || {} )[ d.country ] || d.country
+			),
 		],
-		d.country && [ document.createTextNode( ( data.countries || {} )[ d.country ] || d.country ) ],
-		item.distance !== null && [ el( 'span', formatDistance( item.distance, config.unit, lang ), { class: 'perfdealer-distance' } ) ],
-		d.phone && [ link( 'tel:' + d.phone.replace( /[^0-9+]/g, '' ), d.phone ) ],
+		item.distance !== null && [
+			el( 'span', formatDistance( item.distance, config.unit, lang ), {
+				class: 'perfdealer-distance',
+			} ),
+		],
+		d.phone && [
+			link( 'tel:' + d.phone.replace( /[^0-9+]/g, '' ), d.phone ),
+		],
 		d.email && [ link( 'mailto:' + d.email, d.email ) ],
-		d.website && safeUrl( d.website ) && [ link( safeUrl( d.website ), d.website ) ],
+		d.website &&
+			safeUrl( d.website ) && [ link( safeUrl( d.website ), d.website ) ],
 		d.hours && [ document.createTextNode( d.hours ) ],
 		isLocated( d ) && [
-			link( String( config.directions ).replace( '{lat}', d.lat ).replace( '{lng}', d.lng ), config.labels.directions ),
+			link(
+				String( config.directions )
+					.replace( '{lat}', d.lat )
+					.replace( '{lng}', d.lng ),
+				config.labels.directions
+			),
 		],
 	].filter( Boolean );
 	lines.forEach( ( nodes, i ) => {
@@ -214,12 +278,18 @@ function init( root ) {
 	if ( ! form || ! region ) {
 		return;
 	}
-	const labels = config.labels;
 	const text = ( template, ...values ) =>
-		values.reduce( ( out, value, i ) => out.replace( '%' + ( i + 1 ) + '$d', value ).replace( '%s', value ), template );
+		values.reduce(
+			( out, value, i ) =>
+				out
+					.replace( '%' + ( i + 1 ) + '$d', value )
+					.replace( '%s', value ),
+			template
+		);
 	const show = ( ...nodes ) => region.replaceChildren( ...nodes );
 	let last = null;
 
+	const labels = config.labels;
 	form.hidden = false;
 	const mapButton = form.querySelector( '[data-action="map"]' );
 	if ( mapButton ) {
@@ -228,11 +298,19 @@ function init( root ) {
 
 	function render( data, query, origin ) {
 		const radius = parseInt( form.elements.radius.value, 10 ) || config.radius;
-		const categories = Array.from( form.querySelectorAll( 'input[name="categories[]"]:checked' ) ).map( ( box ) => parseInt( box.value, 10 ) );
+		const categories = Array.from(
+			form.querySelectorAll( 'input[name="categories[]"]:checked' )
+		).map( ( box ) => parseInt( box.value, 10 ) );
 		const lang = document.documentElement.lang;
 		const result = search( {
-			dealers: data.dealers || [], countries: data.countries, query, categories: categories.length ? categories : config.categories,
-			radius, unit: config.unit, origin, lang,
+			dealers: data.dealers || [],
+			countries: data.countries,
+			query,
+			categories: categories.length ? categories : config.categories,
+			radius,
+			unit: config.unit,
+			origin,
+			lang,
 		} );
 		if ( ! result.found ) {
 			show( el( 'p', text( labels.not_found, query ) ) );
@@ -241,13 +319,22 @@ function init( root ) {
 		const shown = result.items.slice( 0, config.results );
 		const nodes = [];
 		if ( result.fallback ) {
-			nodes.push( el( 'p', text( labels.none_within, radius + ' ' + config.unit ) ) );
+			nodes.push(
+				el(
+					'p',
+					text( labels.none_within, radius + ' ' + config.unit )
+				)
+			);
 		}
 		const list = el( 'ol', '', { class: 'perfdealer-list' } );
-		shown.forEach( ( item ) => list.appendChild( renderDealer( item, config, data ) ) );
+		shown.forEach( ( item ) =>
+			list.appendChild( renderDealer( item, config, data ) )
+		);
 		nodes.push( list );
 		if ( result.total > shown.length ) {
-			nodes.push( el( 'p', text( labels.showing, shown.length, result.total ) ) );
+			nodes.push(
+				el( 'p', text( labels.showing, shown.length, result.total ) )
+			);
 		}
 		show( ...nodes );
 	}
@@ -259,7 +346,11 @@ function init( root ) {
 				return;
 			}
 			navigator.geolocation.getCurrentPosition(
-				( p ) => resolve( { lat: p.coords.latitude, lng: p.coords.longitude } ),
+				( p ) =>
+					resolve( {
+						lat: p.coords.latitude,
+						lng: p.coords.longitude,
+					} ),
 				() => resolve( null ),
 				{ timeout: 10000 }
 			);
@@ -270,7 +361,13 @@ function init( root ) {
 		last = action;
 		show( el( 'p', labels.loading ) );
 		const here = action === 'locate' ? position() : Promise.resolve( null );
-		Promise.all( [ loadData( config.endpoint ).then( ( data ) => ( { data } ), () => ( { data: null } ) ), here ] ).then( ( [ loaded, origin ] ) => {
+		Promise.all( [
+			loadData( config.endpoint ).then(
+				( data ) => ( { data } ),
+				() => ( { data: null } )
+			),
+			here,
+		] ).then( ( [ loaded, origin ] ) => {
 			if ( ! loaded.data ) {
 				const retry = el( 'button', labels.retry, { type: 'button' } );
 				retry.addEventListener( 'click', () => run( last ) );
@@ -289,13 +386,26 @@ function init( root ) {
 		event.preventDefault();
 		run( 'search' );
 	} );
-	form.querySelector( '[data-action="locate"]' ).addEventListener( 'click', () => run( 'locate' ) );
+	form.querySelector( '[data-action="locate"]' ).addEventListener(
+		'click',
+		() => run( 'locate' )
+	);
 }
 
 if ( typeof document !== 'undefined' ) {
-	document.querySelectorAll( '.perfdealer-locator[data-perfdealer]' ).forEach( init );
+	document
+		.querySelectorAll( '.perfdealer-locator[data-perfdealer]' )
+		.forEach( init );
 }
 
 if ( typeof module !== 'undefined' ) {
-	module.exports = { normalize, compact, distance, centre, match, search, formatDistance };
+	module.exports = {
+		normalize,
+		compact,
+		distance,
+		centre,
+		match,
+		search,
+		formatDistance,
+	};
 }
