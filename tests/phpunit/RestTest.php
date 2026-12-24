@@ -270,6 +270,25 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertFalse( Jobs::is_running( 'import' ) );
 	}
 
+	public function test_a_cancelled_run_deletes_the_file(): void {
+		$this->admin();
+		delete_option( 'perfdealer_job_import' );
+		$tmp = wp_tempnam( 'perfdealer-upload' );
+		copy( dirname( __DIR__ ) . '/fixtures/csv/rows-450.csv', $tmp );
+		$stored = $this->post( '/import', array(), array( 'file' => array( 'name' => 'r.csv', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => 1, 'type' => 'text/csv' ) ) )->get_data();
+		$path   = \Performant\DealerLocator\Export::folder() . '/' . $stored['file'];
+		$body   = array( 'file' => $stored['file'], 'mapping' => $this->mapping( $stored['columns'] ) );
+		$this->post( '/import/dry-run', $body );
+		$this->drive_import();
+		$this->assertFileExists( $path );
+		$this->assertSame( 202, $this->post( '/import/run' )->get_status() );
+		do_action( Jobs::HOOK, 'import' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertTrue( Jobs::is_running( 'import' ) );
+		$this->assertSame( 'import', $this->post( '/jobs/cancel' )->get_data()['cancelled'] );
+		$this->drive_import();
+		$this->assertFileDoesNotExist( $path );
+	}
+
 	private function geocode_dealer( array $body ): \WP_REST_Response {
 		$request = new WP_REST_Request( 'POST', '/performant-dealers/v1/geocode-dealer' );
 		$request->set_body_params( $body );

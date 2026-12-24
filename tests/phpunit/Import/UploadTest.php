@@ -66,4 +66,32 @@ class UploadTest extends WP_UnitTestCase {
 		$this->assertSame( array( '.htaccess', 'index.php' ), array_values( array_diff( $this->folder_files(), array( 'export' ) ) ) );
 		unlink( $big );
 	}
+
+	public function test_stored_path_accepts_its_own_name(): void {
+		$stored = Runner::store_upload( $this->copy_of( 'template.csv' ) );
+		$this->assertSame( Export::folder() . '/' . $stored['file'], Runner::stored_path( $stored['file'] ) );
+	}
+
+	public function test_stored_path_refuses_a_name_that_walks_out_of_the_folder(): void {
+		$stored  = Runner::store_upload( $this->copy_of( 'template.csv' ) );
+		$outside = dirname( Export::folder() ) . '/perfdealer-outside.csv';
+		file_put_contents( $outside, "name\nDealer\n" );
+		try {
+			$this->assertNull( Runner::stored_path( '../perfdealer-outside.csv' ) );
+		} finally {
+			unlink( $outside );
+			wp_delete_file( Export::folder() . '/' . $stored['file'] );
+		}
+	}
+
+	public function test_stored_path_refuses_a_name_that_is_not_32_characters(): void {
+		$stored = Runner::store_upload( $this->copy_of( 'template.csv' ) );
+		$short  = str_repeat( 'a', 31 ) . '.csv';
+		copy( Export::folder() . '/' . $stored['file'], Export::folder() . '/' . $short );
+		try {
+			$this->assertNull( Runner::stored_path( $short ) );
+		} finally {
+			wp_delete_file( Export::folder() . '/' . $short );
+		}
+	}
 }
