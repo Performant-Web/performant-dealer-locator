@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Admin;
 
+use Performant\DealerLocator\Core\Diagnostics;
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\DealerType;
@@ -97,6 +98,7 @@ final class Screen {
 					'nonce' => wp_create_nonce( 'wp_rest' ),
 					'i18n'  => array(
 						'saved'   => __( 'Settings saved.', 'performant-dealer-locator' ),
+						'copied'  => __( 'Copied.', 'performant-dealer-locator' ),
 						'saved_s' => __( 'Saved.', 'performant-dealer-locator' ),
 						'network' => __( 'Could not save. Check your connection and try again.', 'performant-dealer-locator' ),
 						'import'  => ImportTab::strings(),
@@ -115,6 +117,7 @@ final class Screen {
 		if ( ! current_user_can( Plugin::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-dealer-locator' ), '', array( 'response' => 403 ) );
 		}
+		Status::prime_options();
 		Lifecycle::ensure_table();
 		$tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) && in_array( wp_unslash( $_GET['tab'] ), array( 'import', 'display' ), true ) ? wp_unslash( $_GET['tab'] ) : 'dealers'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read only, compared with a list.
 
@@ -292,5 +295,6 @@ final class Screen {
 		echo '<hr><p><label><input type="checkbox" id="perfdealer-keep_data" data-perfdealer-keep="1"' . checked( Settings::get( 'keep_data' ), true, false ) . '> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-dealer-locator' ) . '</label></p>';
 		echo '<p class="description">' . esc_html__( 'When this is off, deleting the plugin deletes every dealer and category.', 'performant-dealer-locator' ) . '</p>';
 		echo '<div id="perfdealer-keep-result" class="screen-reader-text" role="status"></div>';
+		echo Diagnostics::box( Status::diagnostics_text( Status::shown() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside.
 	}
 }

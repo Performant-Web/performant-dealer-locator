@@ -34,6 +34,7 @@ final class Plugin {
 			Admin\Screen::init();
 		}
 
+		add_filter( 'debug_information', array( Status::class, 'debug_information' ) );
 		Core\Jobs::init();
 		Dataset::init();
 		Jobs\ImportJob::init();

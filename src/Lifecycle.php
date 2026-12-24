@@ -23,7 +23,7 @@ final class Lifecycle {
 	/**
 	 * Schema version of this release. Migration N below creates what version N needs.
 	 */
-	private const SCHEMA_VERSION = 1;
+	public const SCHEMA_VERSION = 1;
 
 	private const SITES_PER_BATCH = 100;
 

@@ -77,6 +77,28 @@
 		} );
 	}
 
+	var copy = document.getElementById( 'perfdealer-copy' );
+	var box = document.getElementById( 'perfdealer-diagnostics' );
+	if ( copy && box ) {
+		copy.hidden = false;
+		copy.addEventListener( 'click', function () {
+			var done = function () {
+				document.getElementById( 'perfdealer-copy-result' ).textContent = cfg.i18n.copied;
+			};
+			var fallback = function () {
+				box.select();
+				if ( document.execCommand( 'copy' ) ) {
+					done();
+				}
+			};
+			if ( navigator.clipboard && navigator.clipboard.writeText ) {
+				navigator.clipboard.writeText( box.value ).then( done, fallback );
+			} else {
+				fallback();
+			}
+		} );
+	}
+
 	var keep = document.querySelector( '[data-perfdealer-keep]' );
 	if ( keep ) {
 		var status = document.getElementById( 'perfdealer-keep-result' );
