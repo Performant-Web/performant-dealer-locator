@@ -76,3 +76,30 @@ export function requestLog( page: Page ): BrowserRequest[] {
 export function siteRequests(): OutboundRequest[] {
 	return outboundRequests();
 }
+
+/** Build the public data now, rather than waiting for the job runner. */
+export function buildDataset(): void {
+	const build = [
+		'use Performant\\DealerLocator\\Core\\Jobs; use Performant\\DealerLocator\\Dataset;',
+		'if ( ! Jobs::is_running( "dataset" ) ) { Dataset::start(); }',
+		'$g = 0; while ( Jobs::is_running( "dataset" ) && ++$g < 30 ) { do_action( "perfdealer_job_run", "dataset" ); }',
+	].join( ' ' );
+	wpCli( `eval '${ build }'` );
+}
+
+/** The small fixture's values that must never be public (SPEC §6.3): private email and notes, import keys, a hidden email. */
+export const PRIVATE_VALUES: string[] = [
+	'private@example.com',
+	'ask for Sam',
+	'boston@example.com',
+	...Array.from( { length: 12 }, ( _, i ) => `lab-${ String( i + 1 ).padStart( 2, '0' ) }` ),
+];
+
+/** The hosts of the logged requests other than the site's own (http and https only). */
+export function otherHosts( log: BrowserRequest[], site: string ): string[] {
+	const hosts = log
+		.filter( ( r ) => /^https?:/.test( r.url ) )
+		.map( ( r ) => new URL( r.url ).host )
+		.filter( ( host ) => host !== new URL( site ).host );
+	return [ ...new Set( hosts ) ];
+}
