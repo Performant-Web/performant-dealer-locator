@@ -318,6 +318,7 @@ final class ImportJob {
 	public static function on_finished( $name, $status ): void {
 		if ( self::NAME === $name && 'run' === ( $status['result']['mode'] ?? '' ) ) {
 			Dataset::resume();
+			Runner::delete_stored( (string) ( $status['result']['path'] ?? '' ) );
 		}
 	}
 }
