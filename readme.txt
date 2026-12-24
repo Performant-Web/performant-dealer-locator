@@ -13,6 +13,16 @@ A dealer locator for manufacturers: import dealers from a CSV, and visitors find
 
 Performant Dealer Locator is in development and not yet released.
 
+== External services ==
+
+This plugin contacts OpenStreetMap services only when a visitor or the site owner asks, and the site owner can change both addresses in the settings.
+
+= OpenStreetMap map tiles (tile.openstreetmap.org) =
+Draws the map. The visitor's browser asks for map tiles after the visitor chooses "Show map" (or on page load if the owner chose to show the map with the page). The request carries the tile position and the visitor's IP address. [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/), [copyright](https://www.openstreetmap.org/copyright) (www.openstreetmap.org).
+
+= Nominatim geocoder (nominatim.openstreetmap.org) =
+Turns an address into a location. The address is sent when the owner clicks "Look up" on a dealer, or when a visitor searches by address (if the owner turned that on). [Usage policy](https://operations.osmfoundation.org/policies/nominatim/), [privacy policy](https://osmfoundation.org/wiki/Privacy_Policy).
+
 == Changelog ==
 
 = 0.1.0 =
