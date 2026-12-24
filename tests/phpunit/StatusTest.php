@@ -1,0 +1,173 @@
+<?php
+/**
+ * Tests for the status header's first lines.
+ *
+ * @package Performant\DealerLocator
+ */
+
+namespace Performant\DealerLocator\Tests;
+
+use Performant\DealerLocator\Admin\DealerEditor;
+use Performant\DealerLocator\Dataset;
+use Performant\DealerLocator\Status;
+use WP_Query;
+use WP_UnitTestCase;
+
+/**
+ * Covers Status and the unlocated list filter.
+ */
+class StatusTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		delete_option( 'perfdealer_state' );
+	}
+
+	private function dealer( bool $located = true, array $meta = array() ): int {
+		if ( $located ) {
+			$meta += array(
+				'_perfdealer_lat' => 1.5,
+				'_perfdealer_lng' => 2.5,
+			);
+		}
+		static $n = 0;
+		++$n;
+		return self::factory()->post->create(
+			array(
+				'post_type'  => 'perfdealer',
+				'post_date'  => gmdate( 'Y-m-d H:i:s', 1700000000 + ( $n * 60 ) ),
+				'meta_input' => $meta,
+			)
+		);
+	}
+
+	public function test_table_error_is_red() {
+		Dataset::set_state( 'table_error', 'Boom' );
+		$line = Status::line();
+		$this->assertSame( 'red', $line['level'] );
+		$this->assertSame( "The plugin's table could not be created: Boom", $line['text'] );
+	}
+
+	public function test_failed_build_is_amber_with_rebuild() {
+		Dataset::set_state(
+			'last_build',
+			array(
+				'result' => 'failed',
+				'error'  => 'Out of memory',
+				'time'   => 1,
+			)
+		);
+		$line = Status::line();
+		$this->assertSame( 'amber', $line['level'] );
+		$this->assertSame( 'The dealer list on your site may be out of date: Out of memory', $line['text'] );
+		$this->assertSame( array( 'Rebuild now', 'rebuild' ), $line['actions'][0] );
+	}
+
+	public function test_cap_is_amber() {
+		add_filter( 'perfdealer_max_dealers', static fn() => 2 );
+		$this->dealer();
+		$this->dealer();
+		$line = Status::line();
+		$this->assertSame( 'amber', $line['level'] );
+		$this->assertSame( '2 dealers is the limit. To raise it, a developer can use the perfdealer_max_dealers filter.', $line['text'] );
+	}
+
+	public function test_unlocated_dealer() {
+		$this->dealer( false );
+		$line = Status::line();
+		$this->assertSame( 'amber', $line['level'] );
+		$this->assertSame( "1 dealer has no location and won't appear on the map or in distance results", $line['text'] );
+		$this->assertStringContainsString( 'perfdealer_location=missing', $line['actions'][0][1] );
+	}
+
+	public function test_unlocated_with_failed_lookup() {
+		$this->dealer( false, array( '_perfdealer_geo' => 'failed' ) );
+		$this->dealer( false );
+		$line = Status::line();
+		$this->assertSame(
+			"2 dealers have no location and won't appear on the map or in distance results. 1 address was not found: correct the address or place the dealer on the map",
+			$line['text']
+		);
+	}
+
+	public function test_green_with_build_date() {
+		$this->dealer();
+		Dataset::set_state(
+			'last_build',
+			array(
+				'result' => 'ok',
+				'time'   => 1700000000,
+				'count'  => 1,
+			)
+		);
+		$line = Status::line();
+		$this->assertSame( 'green', $line['level'] );
+		$date = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1700000000 );
+		$this->assertSame( "1 dealer listed. Data last built $date.", $line['text'] );
+	}
+
+	public function test_green_not_built() {
+		$this->dealer();
+		$this->assertSame( '1 dealer listed. Data not built yet.', Status::line()['text'] );
+	}
+
+	public function test_grey_when_empty() {
+		$line = Status::line();
+		$this->assertSame( 'grey', $line['level'] );
+		$this->assertSame( 'No dealers yet. Add one.', $line['text'] );
+		$this->assertSame( 'Add dealer', $line['actions'][0][0] );
+		$this->assertStringContainsString( 'notice inline"', Status::render() );
+	}
+
+	public function test_precedence() {
+		$this->dealer( false );
+		Dataset::set_state(
+			'last_build',
+			array(
+				'result' => 'failed',
+				'error'  => 'x',
+			)
+		);
+		$this->assertSame( 'The dealer list on your site may be out of date: x', Status::line()['text'] );
+		Dataset::set_state( 'table_error', 'Boom' );
+		$this->assertSame( 'red', Status::line()['level'] );
+		Dataset::set_state( 'table_error', null );
+		Dataset::set_state( 'last_build', null );
+		add_filter( 'perfdealer_max_dealers', static fn() => 1 );
+		$this->assertStringContainsString( 'is the limit', Status::line()['text'] );
+	}
+
+	public function test_line_uses_few_queries() {
+		$this->dealer( false, array( '_perfdealer_geo' => 'failed' ) );
+		wp_cache_flush();
+		global $wpdb;
+		$before = $wpdb->num_queries;
+		Status::line();
+		$this->assertLessThanOrEqual( 5, $wpdb->num_queries - $before );
+	}
+
+	public function test_missing_filter_lists_only_unlocated() {
+		$located = $this->dealer();
+		$no_lat  = $this->dealer( false, array( '_perfdealer_lng' => 2 ) );
+		$none    = $this->dealer( false );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		global $pagenow, $wp_the_query; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$pagenow = 'edit.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		set_current_screen( 'edit-perfdealer' );
+		$_GET['perfdealer_location'] = 'missing';
+
+		$wp_the_query = new WP_Query(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wp_the_query->set( 'post_type', 'perfdealer' );
+		DealerEditor::filter_unlocated( $wp_the_query );
+		$ids = get_posts(
+			array(
+				'post_type'  => 'perfdealer',
+				'fields'     => 'ids',
+				'meta_query' => $wp_the_query->get( 'meta_query' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			)
+		);
+		$this->assertSame( array( $none, $no_lat ), $ids );
+		$this->assertNotContains( $located, $ids );
+		unset( $_GET['perfdealer_location'] );
+	}
+}
