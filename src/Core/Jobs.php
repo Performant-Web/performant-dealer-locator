@@ -152,6 +152,32 @@ final class Jobs {
 	}
 
 	/**
+	 * Uninstall: delete our Action Scheduler actions and the group row they leave behind (SPEC §14).
+	 *
+	 * Action Scheduler keeps cancelled actions and never removes a group, so unscheduling alone leaves our name in its tables.
+	 */
+	public static function forget_scheduled(): void {
+		global $wpdb;
+		if ( function_exists( 'as_get_scheduled_actions' ) && class_exists( 'ActionScheduler' ) ) {
+			$ids = as_get_scheduled_actions(
+				array(
+					'group'    => self::GROUP,
+					'per_page' => -1,
+				),
+				'ids'
+			);
+			foreach ( $ids as $id ) {
+				\ActionScheduler::store()->delete_action( (string) $id );
+			}
+		}
+		$groups = $wpdb->prefix . 'actionscheduler_groups';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $groups ) ) ) === $groups ) {
+			$wpdb->delete( $groups, array( 'slug' => self::GROUP ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+	}
+
+	/**
 	 * Run one batch of a job (the perfdealer_job_run event).
 	 *
 	 * @param string $name Job name.

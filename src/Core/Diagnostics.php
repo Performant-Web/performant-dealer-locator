@@ -46,7 +46,7 @@ final class Diagnostics {
 			'Object cache drop-in' => wp_using_ext_object_cache() ? 'yes' : 'no',
 			'Site'                 => self::host( home_url() ),
 			'Cron'                 => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ? 'DISABLE_WP_CRON on' : 'DISABLE_WP_CRON off',
-			'Action Scheduler'     => class_exists( 'ActionScheduler_Versions' ) ? (string) \ActionScheduler_Versions::latest_version() : 'not loaded',
+			'Action Scheduler'     => class_exists( 'ActionScheduler_Versions' ) ? (string) \ActionScheduler_Versions::instance()->latest_version() : 'not loaded',
 		);
 	}
 
