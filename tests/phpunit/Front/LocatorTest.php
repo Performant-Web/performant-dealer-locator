@@ -135,6 +135,27 @@ class LocatorTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Runs right after the fixture test (@depends), so WP's per-test rollback is shown, not assumed:
+	 * no lab dealer survives into the next test.
+	 *
+	 * @depends test_lab_fixture_prints_no_private_field_for_any_dealer
+	 */
+	public function test_lab_fixture_dealers_do_not_outlive_their_test(): void {
+		$left = get_posts(
+			array(
+				'post_type'      => 'perfdealer',
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => '_perfdealer_key', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- a test-only lookup.
+				'meta_value'     => 'lab-', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- a test-only lookup.
+				'meta_compare'   => 'LIKE',
+			)
+		);
+		$this->assertSame( array(), $left );
+	}
+
 	public function test_no_dealers_shows_only_the_message(): void {
 		$html = $this->render();
 		$this->assertStringContainsString( 'No dealers are listed yet.', $html );
