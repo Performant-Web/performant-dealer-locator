@@ -1,6 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { setPluginStatus } from './utils/main-flow';
-import { lab, removeDealers, requestLog, seedDealers, tileUrl } from './utils/lab';
+import { lab, removeDealers, requestLog, seedDealers, setGeocoder, tileUrl } from './utils/lab';
 import { wpCli } from './utils/debug-log';
 
 const HOME = 'http://localhost:8888';
@@ -138,5 +138,34 @@ test.describe( 'Map', () => {
 		expect( wpCli( `post meta get ${ id } _perfdealer_geo` ).trim() ).toBe( 'manual' );
 		expect( wpCli( `post meta get ${ id } _perfdealer_lat` ).trim() ).toBe( la );
 		expect( wpCli( `post meta get ${ id } _perfdealer_lng` ).trim() ).toBe( ln );
+	} );
+
+	// Find on map while the picker is open (#90): the found point is written and the open map moves to it,
+	// so tiles for that point at the picker's zoom are requested. Before the fix the map stays at 0,0.
+	test( 'Find on map re-centres an open Place on map picker on the found point', async ( { admin, page } ) => {
+		settings( tileUrl( HOME ), false );
+		setGeocoder( 'point' );
+		const id = wpCli( 'post list --post_type=perfdealer --meta_key=_perfdealer_lat --posts_per_page=1 --orderby=ID --order=ASC --format=ids' ).trim().split( /\s+/ )[ 0 ];
+		const log = requestLog( page );
+		await admin.visitAdminPage( 'post.php', `post=${ id }&action=edit` );
+		await page.locator( '#perfdealer_address1' ).fill( '100 King St W' );
+		await page.locator( '#perfdealer_city' ).fill( 'Toronto' );
+		await page.locator( '#perfdealer_lat' ).fill( '0' );
+		await page.locator( '#perfdealer_lng' ).fill( '0' );
+
+		await page.getByRole( 'button', { name: 'Place on map' } ).click();
+		await expect( page.locator( '.leaflet-marker-icon' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Find on map' } ).click();
+
+		const lat = page.locator( '#perfdealer_lat' );
+		const lng = page.locator( '#perfdealer_lng' );
+		await expect( lat ).not.toHaveValue( '0' );
+		const la = Number( await lat.inputValue() );
+		const ln = Number( await lng.inputValue() );
+		const z = 15;
+		const x = Math.floor( ( ln + 180 ) / 360 * 2 ** z );
+		const rad = ( la * Math.PI ) / 180;
+		const y = Math.floor( ( ( 1 - Math.log( Math.tan( rad ) + 1 / Math.cos( rad ) ) / Math.PI ) / 2 ) * 2 ** z );
+		await expect.poll( () => log.some( ( r ) => r.url.includes( `/dllab-tiles/${ z }/${ x }/${ y }.png` ) ) ).toBe( true );
 	} );
 } );
