@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI: import, export, list and rebuild (SPEC F8). A person at the shell counts as the owner.
+ * WP-CLI: import, export, list, rebuild and geocode (SPEC F8). A person at the shell counts as the owner.
  *
  * @package Performant\DealerLocator
  */
@@ -14,6 +14,7 @@ use Performant\DealerLocator\Import\Runner;
 use Performant\DealerLocator\Jobs\DatasetJob;
 use Performant\DealerLocator\Jobs\ExportJob;
 use Performant\DealerLocator\Jobs\ImportJob;
+use Performant\DealerLocator\Jobs\LookupJob;
 
 /**
  * Each command is a thin wrapper over a static method that returns code, out and err, so PHPUnit can test it.
@@ -93,6 +94,22 @@ final class Cli {
 	public function rebuild( $args, $assoc_args ): void {
 		unset( $args, $assoc_args );
 		self::finish( self::rebuild_data() );
+	}
+
+	/**
+	 * Look up missing locations: up to 100 published dealers without one, one call every 1.5 seconds.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--limit=<n>]
+	 * : How many dealers to look up, 1 to 100. Default 100.
+	 *
+	 * @param array<int,string>   $args       Positional arguments.
+	 * @param array<string,mixed> $assoc_args Flags.
+	 */
+	public function geocode( $args, $assoc_args ): void {
+		unset( $args );
+		self::finish( self::lookup_missing( isset( $assoc_args['limit'] ) ? (string) $assoc_args['limit'] : null ) );
 	}
 
 	/**
@@ -314,5 +331,42 @@ final class Cli {
 		}
 		/* translators: %d: number of dealers */
 		return self::result( 0, array( sprintf( __( 'Dealer data rebuilt: %d dealers.', 'performant-dealer-locator' ), (int) ( $build['count'] ?? 0 ) ) ) );
+	}
+
+	/**
+	 * Run the bulk lookup to the end (F5 use 2). Lines carry counts only, never a dealer's details.
+	 *
+	 * @param string|null $limit The --limit value, null when absent.
+	 * @return array{code:int,out:string[],err:string[]}
+	 */
+	public static function lookup_missing( ?string $limit ): array {
+		Lifecycle::maybe_upgrade();
+		if ( null !== $limit && ( 1 !== preg_match( '/^[0-9]{1,3}$/', $limit ) || (int) $limit < 1 || (int) $limit > LookupJob::LIMIT ) ) {
+			return self::result( 2, array(), array( __( '--limit must be a whole number from 1 to 100.', 'performant-dealer-locator' ) ) );
+		}
+		$total = Runner::busy() ? -1 : LookupJob::start( null === $limit ? LookupJob::LIMIT : (int) $limit );
+		if ( $total < 0 ) {
+			return self::result( 1, array(), array( __( 'Another import, export or lookup is running. Wait for it to finish, or cancel it.', 'performant-dealer-locator' ) ) );
+		}
+		if ( 0 === $total ) {
+			return self::result( 0, array( __( 'No dealers are waiting for a location.', 'performant-dealer-locator' ) ) );
+		}
+		self::drain( LookupJob::NAME );
+		$last = (array) LookupJob::last();
+		if ( (int) ( $last['found'] ?? 0 ) + (int) ( $last['failed'] ?? 0 ) > 0 ) {
+			self::drain( DatasetJob::NAME ); // The job's end asked for a build; finish it so the public data is current.
+		}
+		/* translators: 1: dealers found, 2: dealers not found, 3: dealers still without a location */
+		$out     = array( sprintf( __( 'Found: %1$d. Not found: %2$d. Still without a location: %3$d.', 'performant-dealer-locator' ), (int) ( $last['found'] ?? 0 ), (int) ( $last['failed'] ?? 0 ), (int) ( $last['remain'] ?? 0 ) ) );
+		$stopped = array(
+			'blocked' => __( "The map service refused this site's requests. Check its usage policy, or set your own geocoder address.", 'performant-dealer-locator' ),
+			'busy'    => __( 'The map service is busy. Try again in a minute.', 'performant-dealer-locator' ),
+			'errors'  => __( "The map service didn't answer. Try again later.", 'performant-dealer-locator' ),
+		);
+		$reason  = (string) ( $last['stopped'] ?? '' );
+		if ( '' === $reason ) {
+			return self::result( 0, $out );
+		}
+		return self::result( 1, $out, array( $stopped[ $reason ] ?? __( 'The lookup stopped.', 'performant-dealer-locator' ) ) );
 	}
 }

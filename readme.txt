@@ -21,7 +21,7 @@ This plugin contacts OpenStreetMap services only when a visitor or the site owne
 Turns an address into a location. The site itself sends the request to the geocoder's address, in three cases:
 
 * "Find on map": one dealer's address, when the owner presses it.
-* "Look up missing locations": up to 100 dealer addresses, when the owner presses it.
+* "Look up missing locations": up to 100 dealer addresses, when the owner presses it. The WP-CLI command `wp performant-dealers geocode [--limit=<n>]` sends the same dealer addresses, only when someone runs it.
 * Visitor address search, only while the owner has "Let visitors search by address" on: the place name the visitor typed. The site sends it, so the geocoder sees the site's address and not the visitor's.
 
 [Usage policy](https://operations.osmfoundation.org/policies/nominatim/), [privacy policy](https://osmfoundation.org/wiki/Privacy_Policy).
@@ -35,6 +35,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: WP-CLI: `wp performant-dealers geocode [--limit=<n>]` looks up missing locations (1 to 100 dealers, default 100, one call every 1.5 seconds), rebuilds the public data and prints found / not found counts; exit 1 when the map service refuses or doesn't answer, 2 for a bad `--limit`.
 * New: WP-CLI: `wp performant-dealers import <file> [--dry-run] [--delete-missing]`, `export <file>`, `list [--missing-location] [--format=table|json|csv]` and `rebuild`, with exit codes 0, 1 and 2.
 * New: visitor address search, off until the owner switches on "Let visitors search by address": when no dealer matches a pressed search, the site looks the place up once (restricted to the listed countries), keeps the answer for 90 days, and lists dealers from that point. At most 30 lookups a minute and one every 1.5 seconds; a refusal from the map service pauses it.
 * New: "Look up missing locations" on the Dealers tab, in the status header and after an import: up to 100 dealers without a location per press, one geocoder call every 1.5 seconds, with progress, Cancel and a found / not found report. "Find on map" waits while it runs.

@@ -38,11 +38,13 @@ final class LookupJob {
 	}
 
 	/**
-	 * Start a run over the first 100 waiting dealers. The number of dealers in it, 0 when none wait,
-	 * or -1 when the runner refused (already running).
+	 * Start a run over the first waiting dealers, at most $limit (1 to 100; the CLI's --limit narrows it).
+	 * The number of dealers in it, 0 when none wait, or -1 when the runner refused (already running).
+	 *
+	 * @param int $limit Most dealers to look up.
 	 */
-	public static function start(): int {
-		$ids = self::waiting_ids( self::LIMIT );
+	public static function start( int $limit = self::LIMIT ): int {
+		$ids = self::waiting_ids( max( 1, min( self::LIMIT, $limit ) ) );
 		if ( array() === $ids ) {
 			return 0;
 		}
