@@ -53,7 +53,8 @@ test.describe( 'Address search', () => {
 		await page.goto( url );
 		const box = page.getByLabel( 'Postcode, city or dealer name' );
 		await box.pressSequentially( QUERY );
-		await page.waitForTimeout( 500 );
+		await expect( box ).toHaveValue( QUERY );
+		await page.evaluate( () => new Promise( requestAnimationFrame ) );
 		expect( log.filter( ( r ) => GEOCODE.test( r.url ) ) ).toHaveLength( 0 );
 
 		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();

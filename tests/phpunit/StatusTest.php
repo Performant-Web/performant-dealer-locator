@@ -7,7 +7,7 @@
 
 namespace Performant\DealerLocator\Tests;
 
-use Performant\DealerLocator\Admin\DealerEditor;
+use Performant\DealerLocator\Admin\DealerEditorLocation;
 use Performant\DealerLocator\Core\Clock;
 use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Settings;
@@ -203,7 +203,7 @@ class StatusTest extends WP_UnitTestCase {
 
 		$wp_the_query = new WP_Query(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		$wp_the_query->set( 'post_type', 'perfdealer' );
-		DealerEditor::filter_unlocated( $wp_the_query );
+		DealerEditorLocation::filter_unlocated( $wp_the_query );
 		$ids = get_posts(
 			array(
 				'post_type'  => 'perfdealer',

@@ -19,18 +19,18 @@
 function dllab_points(): array {
 	return array(
 		'100 King St W, Toronto'                      => array( 43.648, -79.385 ),
-		'1 Front St W, Toronto, ON, M5V 2T6, CA'      => array( 43.6414, -79.3894 ),
-		'2 Danforth Ave, Toronto, ON, M4C 1A1, CA'    => array( 43.6905, -79.3171 ),
-		'3 Granville St, Vancouver, BC, V6B 1A1, CA'  => array( 49.2827, -123.1207 ),
-		'4 Rue Saint-Jacques, Montréal, QC, H2Y 1C6, CA' => array( 45.5017, -73.5673 ),
-		'5 Wellington St, Ottawa, ON, K1P 1J1, CA'    => array( 45.4236, -75.7009 ),
-		'6 Stephen Ave, Calgary, AB, T2P 1J9, CA'     => array( 51.0447, -114.0719 ),
-		'7 Barrington St, Halifax, NS, B3J 1S9, CA'   => array( 44.6488, -63.5752 ),
-		'8 W 34th St, New York, NY, 10001, US'        => array( 40.7506, -73.9972 ),
-		'9 State St, Boston, MA, 02108, US'           => array( 42.3601, -71.0589 ),
-		'10 W Madison St, Chicago, IL, 60601, US'     => array( 41.8858, -87.6181 ),
-		'11 Pike St, Seattle, WA, 98101, US'          => array( 47.6101, -122.3344 ),
-		'12 Main St, Buffalo, NY, 14202, US'          => array( 42.8864, -78.8784 ),
+		'1 Front St W, Toronto, ON, M5V 2T6, Canada'      => array( 43.6414, -79.3894 ),
+		'2 Danforth Ave, Toronto, ON, M4C 1A1, Canada'    => array( 43.6905, -79.3171 ),
+		'3 Granville St, Vancouver, BC, V6B 1A1, Canada'  => array( 49.2827, -123.1207 ),
+		'4 Rue Saint-Jacques, Montréal, QC, H2Y 1C6, Canada' => array( 45.5017, -73.5673 ),
+		'5 Wellington St, Ottawa, ON, K1P 1J1, Canada'    => array( 45.4236, -75.7009 ),
+		'6 Stephen Ave, Calgary, AB, T2P 1J9, Canada'     => array( 51.0447, -114.0719 ),
+		'7 Barrington St, Halifax, NS, B3J 1S9, Canada'   => array( 44.6488, -63.5752 ),
+		'8 W 34th St, New York, NY, 10001, United States'        => array( 40.7506, -73.9972 ),
+		'9 State St, Boston, MA, 02108, United States'           => array( 42.3601, -71.0589 ),
+		'10 W Madison St, Chicago, IL, 60601, United States'     => array( 41.8858, -87.6181 ),
+		'11 Pike St, Seattle, WA, 98101, United States'          => array( 47.6101, -122.3344 ),
+		'12 Main St, Buffalo, NY, 14202, United States'          => array( 42.8864, -78.8784 ),
 	);
 }
 
