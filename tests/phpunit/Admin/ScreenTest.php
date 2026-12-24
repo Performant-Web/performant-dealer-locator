@@ -1,0 +1,154 @@
+<?php
+/**
+ * Tests for the Tools → Dealer Locator screen.
+ *
+ * @package Performant\DealerLocator
+ */
+
+namespace Performant\DealerLocator\Tests\Admin;
+
+use Performant\DealerLocator\Admin\Screen;
+use WP_UnitTestCase;
+
+/**
+ * Covers Screen.
+ */
+class ScreenTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		global $submenu, $menu;
+		$menu    = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_GET = array();
+	}
+
+	public function tear_down() {
+		$_GET = array();
+		parent::tear_down();
+	}
+
+	private function dealer( bool $located = false ): int {
+		$args = array(
+			'post_type'   => 'perfdealer',
+			'post_status' => 'publish',
+		);
+		if ( $located ) {
+			$args['meta_input'] = array(
+				'_perfdealer_lat' => '1',
+				'_perfdealer_lng' => '2',
+			);
+		}
+		return self::factory()->post->create( $args );
+	}
+
+	private function page( string $tab = '' ): string {
+		if ( '' !== $tab ) {
+			$_GET['tab'] = $tab;
+		}
+		ob_start();
+		Screen::render();
+		return (string) ob_get_clean();
+	}
+
+	public function test_registered_under_tools_with_filtered_capability(): void {
+		add_filter( 'perfdealer_capability', static fn() => 'edit_posts' );
+		Screen::add_menu();
+		global $submenu;
+		$found = null;
+		foreach ( $submenu['tools.php'] ?? array() as $item ) {
+			if ( Screen::SLUG === $item[2] ) {
+				$found = $item;
+			}
+		}
+		$this->assertNotNull( $found );
+		$this->assertSame( 'edit_posts', $found[1] );
+		$this->assertSame( 'Dealer Locator', $found[0] );
+	}
+
+	public function test_subscriber_is_refused(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$level = ob_get_level();
+		try {
+			$this->page();
+			$this->fail( 'Expected the page to die.' );
+		} catch ( \WPDieException $e ) {
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
+			$this->assertSame( 403, $e->getCode() );
+		}
+	}
+
+	public function test_dealers_tab_counts_and_categories_by_name(): void {
+		$cats = array();
+		foreach ( array( 'Zeta', 'Alpha', 'Mid' ) as $name ) {
+			$cats[ $name ] = wp_insert_term( $name, 'perfdealer_category' )['term_id'];
+		}
+		$a = $this->dealer();
+		$this->dealer( true );
+		wp_set_object_terms( $a, array( (int) $cats['Alpha'] ), 'perfdealer_category' );
+		$html = $this->page();
+		$this->assertStringContainsString( 'Published dealers</th><td>2', $html );
+		$this->assertStringContainsString( 'Without a location</th><td>1', $html );
+		$this->assertLessThan( strpos( $html, 'Mid' ), strpos( $html, 'Alpha' ) );
+		$this->assertLessThan( strpos( $html, 'Zeta' ), strpos( $html, 'Mid' ) );
+		$this->assertStringContainsString( 'Alpha</th><td>1', $html );
+		$this->assertStringContainsString( 'post-new.php?post_type=perfdealer', $html );
+		$this->assertStringContainsString( 'Keep data when the plugin is deleted', $html );
+	}
+
+	public function test_unknown_tab_shows_dealers(): void {
+		$_GET['tab'] = 'nonsense';
+		ob_start();
+		Screen::render();
+		$this->assertStringContainsString( 'Published dealers', (string) ob_get_clean() );
+	}
+
+	public function test_display_tab_has_every_field_and_both_policy_links(): void {
+		update_option(
+			'perfdealer_settings',
+			array(
+				'unit'             => 'mi',
+				'radius'           => 100,
+				'results'          => 40,
+				'tile_attribution' => 'Mine',
+			)
+		);
+		$html = $this->page( 'display' );
+		foreach ( array( 'unit', 'radius', 'results', 'map_with_page', 'tile_url', 'tile_attribution', 'tile_attribution_url', 'address_search', 'countries', 'geocoder_url' ) as $name ) {
+			$this->assertStringContainsString( 'name="' . $name . '"', $html, $name );
+		}
+		$this->assertMatchesRegularExpression( '/value="mi" checked/', $html );
+		$this->assertStringContainsString( '<option value="100" selected=\'selected\'>100 mi', $html );
+		$this->assertStringContainsString( 'value="40"', $html );
+		$this->assertStringContainsString( 'value="Mine"', $html );
+		$this->assertStringContainsString( 'https://operations.osmfoundation.org/policies/tiles/', $html );
+		$this->assertStringContainsString( 'https://operations.osmfoundation.org/policies/nominatim/', $html );
+		$this->assertStringContainsString( 'Save changes', $html );
+	}
+
+	public function test_query_budget(): void {
+		$cat = wp_insert_term( 'One', 'perfdealer_category' )['term_id'];
+		wp_insert_term( 'Two', 'perfdealer_category' );
+		wp_insert_term( 'Three', 'perfdealer_category' );
+		for ( $i = 0; $i < 20; $i++ ) {
+			$id = $this->dealer();
+			wp_set_object_terms( $id, array( (int) $cat ), 'perfdealer_category' );
+		}
+		wp_cache_flush();
+		$queries = array();
+		$collect = static function ( $sql ) use ( &$queries ) {
+			// WordPress's own reads (autoloaded options, the current user, network admins) are not ours.
+			if ( ! preg_match( '/autoload IN|wptests_users|wptests_usermeta|wptests_sitemeta/', $sql ) ) {
+				$queries[] = $sql;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $collect );
+		$this->page();
+		remove_filter( 'query', $collect );
+		$this->assertLessThanOrEqual( 10, count( $queries ), implode( "\n", $queries ) );
+	}
+}

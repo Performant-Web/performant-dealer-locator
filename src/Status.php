@@ -13,6 +13,20 @@ namespace Performant\DealerLocator;
 final class Status {
 
 	/**
+	 * The unlocated count the last line() worked out, so the screen doesn't ask twice.
+	 *
+	 * @var int|null
+	 */
+	private static ?int $missing = null;
+
+	/**
+	 * The count line() just used, or a fresh one.
+	 */
+	public static function missing(): int {
+		return self::$missing ?? self::count_unlocated();
+	}
+
+	/**
 	 * The first line that applies.
 	 *
 	 * @return array{level:string,text:string,actions:array<int,array<int,string>>}
@@ -36,8 +50,9 @@ final class Status {
 			return self::make( 'amber', DealerType::cap_message() );
 		}
 
-		$published = DealerType::published_count();
-		$missing   = $published > 0 ? self::count_unlocated() : 0;
+		$published     = DealerType::published_count();
+		$missing       = $published > 0 ? self::count_unlocated() : 0;
+		self::$missing = $missing;
 		if ( $missing > 0 ) {
 			return self::unlocated_line( $missing );
 		}
@@ -126,7 +141,7 @@ final class Status {
 	/**
 	 * Published dealers lacking a lat or lng meta row.
 	 */
-	private static function count_unlocated(): int {
+	public static function count_unlocated(): int {
 		global $wpdb;
 		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
