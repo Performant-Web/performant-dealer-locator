@@ -316,6 +316,7 @@ final class Lifecycle {
 		wp_cache_flush();
 
 		Core\Jobs::unschedule_all();
+		Core\Jobs::forget_scheduled();
 		foreach ( array_keys( self::cron_hooks() ) as $hook ) {
 			wp_unschedule_hook( $hook );
 		}

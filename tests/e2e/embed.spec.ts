@@ -59,15 +59,18 @@ test.describe( 'Locator on a page', () => {
 		expect( html ).not.toContain( 'locator.css' );
 	} );
 
-	test( 'the server prints the dealer list for visitors without JavaScript', async ( { page, request } ) => {
+	test( 'the server prints the dealer list for visitors without JavaScript', async ( { browser, request } ) => {
 		const html = await ( await request.get( pages.shortcode ) ).text();
 		const noscript = html.slice( html.indexOf( '<noscript>', html.indexOf( 'perfdealer-locator' ) ) );
 		expect( noscript ).toContain( 'perfdealer-list' );
 		expect( noscript.split( '<li>' ).length - 1 ).toBeGreaterThan( 0 );
 		expect( noscript.split( '<li>' ).length - 1 ).toBeLessThanOrEqual( 100 );
 
-		// The form is hidden until the script reveals it.
+		// The form is hidden until the script reveals it, so look with JavaScript off.
+		const context = await browser.newContext( { javaScriptEnabled: false } );
+		const page = await context.newPage();
 		await page.goto( pages.shortcode );
 		await expect( page.locator( '.perfdealer-locator form' ) ).toBeHidden();
+		await context.close();
 	} );
 } );

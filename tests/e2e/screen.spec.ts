@@ -1,10 +1,16 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { setPluginStatus } from './utils/main-flow';
+import { wpCli } from './utils/debug-log';
 
 // The Tools → Dealer Locator screen's main flow (SPEC F8).
 test.describe( 'Dealer Locator screen', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await setPluginStatus( requestUtils, 'active' );
+	} );
+
+	// Leave the Display settings as the other specs expect them (kilometres, the default radius).
+	test.afterAll( () => {
+		wpCli( 'option delete perfdealer_settings' );
 	} );
 
 	test( 'shows the status line, saves the Display tab, shows the field error and keeps the data box', async ( { admin, page } ) => {

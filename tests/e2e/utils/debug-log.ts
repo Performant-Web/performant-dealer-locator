@@ -82,6 +82,8 @@ export function outboundRequests(): OutboundRequest[] {
 /** Run every cron event that is due, as WP-Cron would. */
 export function runDueCron(): void {
 	testsCli( 'wp cron event run --due-now' );
+	// With Action Scheduler active our batches run from its queue, which WP-Cron wakes once a minute: run it now.
+	testsCli( 'wp action-scheduler run --group=perfdealer || true' );
 }
 
 /** Each autoloaded option's size in bytes (name and value), keyed by name. */

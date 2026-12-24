@@ -35,6 +35,18 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.com', $facts['Site'] );
 	}
 
+	/**
+	 * Action Scheduler's version is read from its instance: latest_version() is not static.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_action_scheduler_version_is_read_from_the_instance(): void {
+		require __DIR__ . '/action-scheduler-versions-stub.php';
+		$facts = Diagnostics::wordpress();
+		$this->assertSame( '3.9.9', $facts['Action Scheduler'] );
+	}
+
 	public function test_host_drops_path_and_query(): void {
 		$this->assertSame( 'https://geo.example.com', Diagnostics::host( 'https://geo.example.com/search?key=SECRET' ) );
 		$this->assertSame( '-', Diagnostics::host( 'not a url' ) );
