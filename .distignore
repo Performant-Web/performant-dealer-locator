@@ -8,7 +8,7 @@
 .phpunit.result.cache
 .phpunit.cache
 node_modules
-vendor
+/vendor
 tests
 artifacts
 .wordpress-org

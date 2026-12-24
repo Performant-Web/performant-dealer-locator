@@ -387,7 +387,7 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | A page with the locator, before any interaction | +2 queries of ours or fewer; our script and style only: `locator.js` 12 KB or less and `locator.css` 4 KB or less, gzipped; no Leaflet, no data request, no request to another host | a test on that page; the build's size check |
 | `GET /dealers` at 5,000 dealers | 2 queries of ours or fewer; under 100 ms server time (nightly); the body is the stored JSON, not built in the request | large product fixture |
 | A search in the browser at 5,000 dealers | under 50 ms on the CI runner (nightly) | Playwright timing on the large fixture |
-| Showing the map | Leaflet's files (their gzipped size is recorded at build and may only change with a version bump) plus `map.js` 6 KB or less | the build's size check |
+| Showing the map | Leaflet 1.9.4's files, gzipped: `leaflet.js` 42,356 bytes and `leaflet.css` 3,534 bytes (they may only change with a version bump), plus `map.js` 6 KB or less | the build's size check |
 | Saving a dealer (an edit that changes one field) | 6 queries or fewer issued by code in our namespace, not counting those WordPress makes inside its own post and meta functions; no HTTP request; starts one `DatasetJob` | a test on the save request, using the perf mu-plugin's per-caller query count |
 | `DatasetJob` | 500 dealers or 20 seconds per batch | job runner test |
 | Import and export batches | 200 rows (import) or 500 (export), or 20 seconds | job runner test |
@@ -450,7 +450,7 @@ Edge cases to test, each with its expected result: a dealer at latitude 0, longi
 
 ## 15. Open questions
 
-1. **Leaflet's version and gzipped size** are not stated here because they were not read on 2026-12-19. *The developer pins the current stable release in the first map issue and records its size in §10.*
+1. **Leaflet's version and gzipped size.** *Answered 2026-12-24 (#43, approved by Mike): 1.9.4, the current stable release; sizes in §10.*
 
 ## 16. Sources
 
