@@ -127,6 +127,34 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertTrue( true );
 	}
 
+	public function test_activation_schedules_the_daily_cleanup_one_day_out() {
+		wp_clear_scheduled_hook( 'perfdealer_cleanup' );
+
+		Lifecycle::activate();
+
+		$event = wp_get_scheduled_event( 'perfdealer_cleanup' );
+		$this->assertIsObject( $event );
+		$this->assertSame( 'daily', $event->schedule );
+		$this->assertEqualsWithDelta( time() + DAY_IN_SECONDS, $event->timestamp, 60 );
+	}
+
+	public function test_deactivation_unschedules_the_cleanup() {
+		Lifecycle::activate();
+
+		Lifecycle::deactivate();
+
+		$this->assertFalse( wp_next_scheduled( 'perfdealer_cleanup' ) );
+	}
+
+	public function test_maybe_upgrade_schedules_the_cleanup_when_it_is_missing() {
+		Lifecycle::activate();
+		wp_clear_scheduled_hook( 'perfdealer_cleanup' );
+
+		Lifecycle::maybe_upgrade();
+
+		$this->assertNotFalse( wp_next_scheduled( 'perfdealer_cleanup' ) );
+	}
+
 	/**
 	 * Plant two dealers with meta, a category and an option.
 	 *
