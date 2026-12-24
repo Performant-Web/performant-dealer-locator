@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Tests;
 
+use Performant\DealerLocator\Geocoder;
 use WP_UnitTestCase;
 
 require_once dirname( __DIR__ ) . '/fixtures/dealer-lab/dealer-lab.php';
@@ -108,9 +109,17 @@ class DealerLabTest extends WP_UnitTestCase {
 	public function test_every_fixture_address_has_a_recorded_point() {
 		$this->seed( 'rows' );
 		foreach ( dllab_dealer_rows() as $row ) {
-			$joined = implode( ', ', array( $row['address1'], $row['city'], $row['region'], $row['postcode'], $row['country'] ) );
+			$joined = Geocoder::join( $row );
 			$this->assertArrayHasKey( $joined, dllab_points() );
 		}
+	}
+
+	public function test_find_on_map_for_the_front_st_dealer_gets_its_own_point() {
+		$this->seed( 'rows' );
+		$row = array_values( array_filter( dllab_dealer_rows(), static fn( $r ) => '1 Front St W' === $r['address1'] ) )[0];
+		$this->assertSame( array( 43.6414, -79.3894 ), dllab_points()[ Geocoder::join( $row ) ] );
+		$result = Geocoder::find_dealer( array_intersect_key( $row, array_flip( array( 'address1', 'address2', 'city', 'region', 'postcode', 'country' ) ) ) );
+		$this->assertEquals( array( 43.6414, -79.3894 ), array( $result['lat'], $result['lng'] ) );
 	}
 
 	public function test_small_fixture_and_remove() {
