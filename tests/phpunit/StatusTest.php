@@ -213,4 +213,61 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertNotContains( $located, $ids );
 		unset( $_GET['perfdealer_location'] );
 	}
+
+	public function test_diagnostics_block_masks_addresses_and_holds_no_dealer_details(): void {
+		update_option( 'perfdealer_geocoder_url', 'https://geo.example.com/search?key=SECRET' );
+		$settings             = (array) get_option( 'perfdealer_settings', array() );
+		$settings['tile_url'] = 'https://tiles.example.com/{z}/{x}/{y}.png?access_token=SECRET';
+		update_option( 'perfdealer_settings', $settings );
+		$meta = array(
+			'_perfdealer_email' => 'private-dealer@example.org',
+			'_perfdealer_notes' => 'Secret note',
+		);
+		$id   = $this->dealer( true, $meta );
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_title'  => 'Zebra Motors',
+				'post_status' => 'publish',
+			)
+		);
+		$this->dealer( false );
+		$block = Status::diagnostics_text();
+		$this->assertStringContainsString( 'geo.example.com', $block );
+		$this->assertStringContainsString( 'tiles.example.com', $block );
+		foreach ( array( 'SECRET', '/search', '{z}', 'Zebra', 'private-dealer', 'Secret note' ) as $bad ) {
+			$this->assertStringNotContainsString( $bad, $block );
+		}
+		$this->assertStringContainsString( 'Dealers published: 2', $block );
+	}
+
+	public function test_diagnostics_missing_table_is_a_red_problem(): void {
+		global $wpdb;
+		\Performant\DealerLocator\Lifecycle::ensure_table();
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . \Performant\DealerLocator\Lifecycle::table_name() ); // phpcs:ignore
+		Dataset::set_state( 'table_error', 'Boom' );
+		$block = Status::diagnostics_text();
+		$this->assertStringContainsString( 'Cache table: missing', $block );
+		$this->assertStringContainsString( 'Cache rows: -', $block );
+		$this->assertStringContainsString( 'red: ', $block );
+	}
+
+	public function test_diagnostics_problems_none_found_and_failed_build(): void {
+		$this->assertStringContainsString( 'none found', Status::diagnostics_text() );
+		Dataset::set_state(
+			'last_build',
+			array(
+				'result' => 'failed',
+				'error'  => 'x',
+				'time'   => 1,
+			)
+		);
+		$this->assertStringContainsString( 'amber: ', Status::diagnostics_text() );
+	}
+
+	public function test_site_health_section(): void {
+		$info = apply_filters( 'debug_information', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's hook.
+		$this->assertArrayHasKey( 'performant-dealer-locator', $info );
+		$this->assertArrayHasKey( 'geocoder_url', $info['performant-dealer-locator']['fields'] );
+	}
 }

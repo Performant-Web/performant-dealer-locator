@@ -204,7 +204,7 @@ class ScreenTest extends WP_UnitTestCase {
 		$queries = array();
 		$collect = static function ( $sql ) use ( &$queries ) {
 			// WordPress's own reads (autoloaded options, the current user, network admins) are not ours.
-			if ( ! preg_match( '/autoload IN|wptests_users|wptests_usermeta|wptests_sitemeta/', $sql ) ) {
+			if ( ! preg_match( '/autoload IN|wptests_users|wptests_usermeta|wptests_sitemeta|stylesheet_root|theme_roots/', $sql ) ) {
 				$queries[] = $sql;
 			}
 			return $sql;
@@ -213,5 +213,15 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->page( 'import' );
 		remove_filter( 'query', $collect );
 		$this->assertLessThanOrEqual( 10, count( $queries ), implode( "\n", $queries ) );
+	}
+
+	public function test_every_tab_has_the_diagnostics_box(): void {
+		foreach ( array( '', 'display', 'import' ) as $tab ) {
+			$html = $this->page( $tab );
+			$this->assertStringContainsString( 'id="perfdealer-diagnostics"', $html, $tab );
+			$this->assertStringContainsString( 'readonly', $html );
+			$this->assertStringContainsString( 'Copy diagnostics', $html );
+			$this->assertStringContainsString( '### Performant Dealer Locator', $html );
+		}
 	}
 }

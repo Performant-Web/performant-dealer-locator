@@ -7,6 +7,10 @@
 
 namespace Performant\DealerLocator;
 
+use Performant\DealerLocator\Core\Diagnostics;
+use Performant\DealerLocator\Core\Jobs;
+use Performant\DealerLocator\Core\Settings;
+
 /**
  * Computes and renders the status line. At most 5 queries of ours.
  */
@@ -18,6 +22,29 @@ final class Status {
 	 * @var int|null
 	 */
 	private static ?int $missing = null;
+
+	/**
+	 * The line render() last printed, so the diagnostics block doesn't work it out again.
+	 *
+	 * @var array<string,mixed>|null
+	 */
+	private static ?array $shown = null;
+
+	/**
+	 * The failed count line() just used.
+	 *
+	 * @var int|null
+	 */
+	private static ?int $failed = null;
+
+	/**
+	 * The line render() printed on this request, if any.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function shown(): ?array {
+		return self::$shown;
+	}
 
 	/**
 	 * The count line() just used, or a fresh one.
@@ -32,6 +59,8 @@ final class Status {
 	 * @return array{level:string,text:string,actions:array<int,array<int,string>>}
 	 */
 	public static function line(): array {
+		self::$failed = null;
+
 		$error = Dataset::state( 'table_error' );
 		if ( is_string( $error ) && '' !== $error ) {
 			/* translators: %s: the database error. */
@@ -98,7 +127,7 @@ final class Status {
 		/* translators: %s: number of dealers. */
 		$text = sprintf( _n( "%s dealer has no location and won't appear on the map or in distance results", "%s dealers have no location and won't appear on the map or in distance results", $missing, 'performant-dealer-locator' ), number_format_i18n( $missing ) );
 
-		$failed = self::count_failed();
+		$failed = self::failed();
 		if ( $failed > 0 ) {
 			/* translators: %s: number of addresses. */
 			$text .= '. ' . sprintf( _n( '%s address was not found: correct the address or place the dealer on the map', '%s addresses were not found: correct the address or place the dealer on the map', $failed, 'performant-dealer-locator' ), number_format_i18n( $failed ) );
@@ -131,7 +160,9 @@ final class Status {
 	 * Print the line as an inline notice.
 	 */
 	public static function render(): string {
-		$line    = self::line();
+		$line        = self::line();
+		self::$shown = $line;
+
 		$classes = array(
 			'red'   => 'notice notice-error inline',
 			'amber' => 'notice notice-warning inline',
@@ -151,6 +182,142 @@ final class Status {
 	}
 
 	/**
+	 * This plugin's diagnostics sections (CORE C8). No dealer details, hosts only for addresses.
+	 *
+	 * @param array<string,mixed>|null $line The status line already worked out, if any.
+	 * @return array<string,array<string,string>>
+	 */
+	public static function diagnostics( ?array $line = null ): array {
+		global $wpdb;
+		self::prime_options();
+		$table = Lifecycle::table_name();
+
+		$quiet = $wpdb->suppress_errors( true );
+
+		$count = $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$wpdb->suppress_errors( $quiet );
+		$exists = null !== $count;
+
+		$rows = $exists ? (string) (int) $count : '-';
+
+		$build = Dataset::state( 'last_build' );
+
+		$build = is_array( $build ) ? $build : array();
+
+		$time = (int) ( $build['time'] ?? 0 );
+
+		$last = $time > 0 ? gmdate( 'Y-m-d H:i:s', $time ) . ' UTC ' . ( 'failed' === ( $build['result'] ?? '' ) ? 'failed' : 'ok' ) : 'never';
+
+		$code = Dataset::state( 'geocoder_code' );
+
+		$version = Dataset::version();
+
+		$facts = array(
+			'Version'                  => PERFDEALER_VERSION,
+			'DB version'               => (string) get_option( Lifecycle::DB_VERSION_OPTION, '' ) . ' (code ' . Lifecycle::SCHEMA_VERSION . ')',
+			'Cache table'              => $exists ? 'exists' : 'missing',
+			'Cache rows'               => $rows,
+			'Dealers published'        => (string) DealerType::published_count(),
+			'Dealers draft'            => (string) self::count_status( 'draft' ),
+			'Dealers without location' => (string) max( 0, self::missing() - self::failed() ),
+			'Location not found'       => (string) self::failed(),
+			'Data version'             => '' !== $version ? $version : 'none',
+			'Last build'               => $last,
+		);
+		foreach ( array( 'dataset', 'import', 'export', 'lookup' ) as $job ) {
+			$facts[ 'Job ' . $job ] = Jobs::is_running( $job ) ? 'running' : 'idle';
+		}
+		foreach ( Settings::all() as $key => $value ) {
+			if ( in_array( $key, array( 'tile_url', 'tile_attribution_url', 'geocoder_url' ), true ) ) {
+				$value = Diagnostics::host( (string) $value );
+			} elseif ( is_bool( $value ) ) {
+				$value = $value ? 'yes' : 'no';
+			} elseif ( is_array( $value ) ) {
+				$value = implode( ',', $value );
+			}
+			$facts[ $key ] = (string) $value;
+		}
+		$facts['Geocoder last response'] = is_scalar( $code ) && '' !== (string) $code ? (string) $code : 'none yet';
+
+		$line = $line ?? self::line();
+
+		$problems = in_array( $line['level'], array( 'red', 'amber' ), true ) ? $line['level'] . ': ' . $line['text'] : 'none found';
+
+		return array(
+			'WordPress'                 => Diagnostics::wordpress(),
+			'Performant Dealer Locator' => $facts,
+			'Plugins'                   => Diagnostics::plugins(),
+			'Problems'                  => array( 'Status' => $problems ),
+		);
+	}
+
+	/**
+	 * Read the options the screen and the block need in one query.
+	 */
+	public static function prime_options(): void {
+		wp_prime_option_caches(
+			array(
+				Lifecycle::STATE_OPTION,
+				Lifecycle::KEEP_DATA_OPTION,
+				Lifecycle::DB_VERSION_OPTION,
+				'perfdealer_settings',
+				'perfdealer_geocoder_url',
+				'perfdealer_dataset_version',
+				'perfdealer_export',
+				'perfdealer_job_dataset',
+				'perfdealer_job_import',
+				'perfdealer_job_export',
+				'perfdealer_job_lookup',
+			)
+		);
+	}
+
+	/**
+	 * The whole block as text.
+	 *
+	 * @param array<string,mixed>|null $line The status line already worked out, if any.
+	 */
+	public static function diagnostics_text( ?array $line = null ): string {
+		return Diagnostics::text( self::diagnostics( $line ) );
+	}
+
+	/**
+	 * Site Health → Info: our section.
+	 *
+	 * @param mixed $info Sections so far.
+	 * @return mixed
+	 */
+	public static function debug_information( $info ) {
+		if ( ! is_array( $info ) ) {
+			return $info;
+		}
+		$sections = self::diagnostics();
+		$fields   = array();
+		foreach ( array_merge( $sections['Performant Dealer Locator'], $sections['Problems'] ) as $label => $value ) {
+			$fields[ sanitize_key( $label ) ] = array(
+				'label' => $label,
+				'value' => $value,
+			);
+		}
+		$info['performant-dealer-locator'] = array(
+			'label'  => __( 'Performant Dealer Locator', 'performant-dealer-locator' ),
+			'fields' => $fields,
+		);
+		return $info;
+	}
+
+	/**
+	 * Published, draft or other posts of ours with a status.
+	 *
+	 * @param string $status Post status.
+	 */
+	private static function count_status( string $status ): int {
+		$counts = wp_count_posts( DealerType::POST_TYPE );
+		return (int) ( $counts->$status ?? 0 );
+	}
+
+	/**
 	 * Published dealers lacking a lat or lng meta row.
 	 */
 	public static function count_unlocated(): int {
@@ -166,7 +333,15 @@ final class Status {
 	}
 
 	/**
-	 * Published, unlocated dealers whose lookup failed.
+	 * The failed count, worked out once per line().
+	 */
+	private static function failed(): int {
+		self::$failed ??= self::count_failed();
+		return self::$failed;
+	}
+
+	/**
+	 * Published, unlocated dealers whose lookup failed (uncached).
 	 */
 	private static function count_failed(): int {
 		global $wpdb;
