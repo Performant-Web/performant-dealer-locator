@@ -16,7 +16,12 @@ test.describe( 'Dealer editor', () => {
 
 	// The lifecycle spec checks that nothing with our prefix is left after uninstall: remove the dealers made here.
 	test.afterAll( () => {
-		testsCli( 'wp post delete $(wp post list --post_type=perfdealer --post_status=any --format=ids) --force || true' );
+		const list = 'wp post list --post_type=perfdealer --post_status=any --format=ids';
+		if ( testsCli( list ).trim() !== '' ) {
+			testsCli( `wp post delete $(${ list }) --force` );
+		}
+		// A failed cleanup fails this spec, not the lifecycle spec's uninstall scan.
+		expect( testsCli( list ).trim() ).toBe( '' );
 	} );
 
 	test( 'saves every field, shows the field error and the list state', async ( { admin, page } ) => {
