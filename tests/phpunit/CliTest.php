@@ -18,6 +18,7 @@ use Performant\DealerLocator\Jobs\DatasetJob;
 use Performant\DealerLocator\Jobs\ExportJob;
 use Performant\DealerLocator\Jobs\ImportJob;
 use Performant\DealerLocator\Jobs\LookupJob;
+use Performant\DealerLocator\Lifecycle;
 use WP_UnitTestCase;
 
 require_once __DIR__ . '/../fixtures/dealer-lab/dealer-lab.php';
@@ -84,7 +85,9 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $r['code'] );
 		$this->assertContains( 'Import finished.', $r['out'] );
 		$this->assertSame( 3, $this->count_dealers() );
-		$this->assertCount( 3, json_decode( Dataset::get(), true )['dealers'] ?? json_decode( Dataset::get(), true ) );
+		$data = json_decode( Dataset::get(), true );
+		$this->assertArrayHasKey( 'dealers', $data );
+		$this->assertCount( 3, $data['dealers'] );
 		$again = Cli::import_file( $this->fixture( 'template.csv' ), false, false );
 		$this->assertContains( 'Added: 0. Updated: 0. Unchanged: 3. Skipped: 0.', $again['out'] );
 	}
@@ -172,6 +175,41 @@ class CliTest extends WP_UnitTestCase {
 		delete_option( 'perfdealer_db_version' );
 		Cli::list_dealers( false, 'table' );
 		$this->assertNotSame( false, get_option( 'perfdealer_db_version' ) );
+	}
+
+	/**
+	 * Multisite (F8 criterion 7): a sub-site with no stored version gets its table on the first command.
+	 */
+	public function test_command_creates_table_on_a_new_sub_site_with_no_version(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$site_id = self::factory()->blog->create();
+		switch_to_blog( $site_id );
+		global $wpdb;
+		$table = Lifecycle::table_name();
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . $table . '`' ); // phpcs:ignore WordPress.DB
+		delete_option( Lifecycle::DB_VERSION_OPTION );
+		$this->assertFalse( Lifecycle::table_exists( $table ) );
+
+		$r = Cli::list_dealers( false, 'table' );
+
+		$this->assertSame( 0, $r['code'] );
+		$this->assertTrue( Lifecycle::table_exists( $table ) );
+		$this->assertSame( (string) Lifecycle::SCHEMA_VERSION, get_option( Lifecycle::DB_VERSION_OPTION ) );
+		restore_current_blog();
+	}
+
+	public function test_delete_missing_without_a_key_column_warns_and_changes_nothing(): void {
+		$path = wp_tempnam( 'perfdealer-cli-nokey' );
+		file_put_contents( $path, "name,city\nGood,Toronto\n" );
+		$kept = $this->dealer( 'Kept', true );
+
+		$r = Cli::import_file( $path, false, true );
+
+		$this->assertSame( 0, $r['code'] );
+		$this->assertContains( 'The file has no key column, so --delete-missing is ignored.', $r['out'] );
+		$this->assertSame( 'publish', get_post_status( $kept ) );
 	}
 
 	/**
