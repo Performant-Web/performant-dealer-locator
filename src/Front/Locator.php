@@ -252,9 +252,15 @@ final class Locator {
 		}
 		wp_enqueue_style( self::STYLE );
 		if ( ! wp_script_is( self::SCRIPT, 'registered' ) ) {
+			/**
+			 * The script's URL, passed as the source. A fixed path under the plugin never yields an empty URL.
+			 *
+			 * @var non-empty-string $src
+			 */
+			$src = plugins_url( 'assets/locator.js', PERFDEALER_FILE );
 			wp_register_script(
 				self::SCRIPT,
-				plugins_url( 'assets/locator.js', PERFDEALER_FILE ) ? plugins_url( 'assets/locator.js', PERFDEALER_FILE ) : false,
+				$src,
 				array(),
 				PERFDEALER_VERSION,
 				array(
