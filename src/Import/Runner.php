@@ -142,6 +142,15 @@ final class Runner {
 	}
 
 	/**
+	 * Whether the import job that is running (or ran last) is a dry run or a run: 'dry', 'run' or null.
+	 */
+	public static function mode(): ?string {
+		$record = get_option( Jobs::OPTION_PREFIX . ImportJob::NAME, array() );
+		$mode   = is_array( $record ) && is_array( $record['state'] ?? null ) ? ( $record['state']['mode'] ?? null ) : null;
+		return in_array( $mode, array( 'dry', 'run' ), true ) ? $mode : null;
+	}
+
+	/**
 	 * The last finished dry run's or run's report.
 	 *
 	 * @return array<string,mixed>|null

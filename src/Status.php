@@ -75,8 +75,12 @@ final class Status {
 
 		return self::make(
 			'grey',
-			__( 'No dealers yet. Add one.', 'performant-dealer-locator' ),
-			array( array( __( 'Add dealer', 'performant-dealer-locator' ), admin_url( 'post-new.php?post_type=' . DealerType::POST_TYPE ) ) )
+			__( 'No dealers yet. Add one, or import your list from a CSV file.', 'performant-dealer-locator' ),
+			array(
+				array( __( 'Add dealer', 'performant-dealer-locator' ), admin_url( 'post-new.php?post_type=' . DealerType::POST_TYPE ) ),
+				array( __( 'Import a CSV file', 'performant-dealer-locator' ), admin_url( 'tools.php?page=performant-dealer-locator&tab=import' ) ),
+				array( __( 'Download the template CSV', 'performant-dealer-locator' ), plugins_url( 'assets/dealers-template.csv', PERFDEALER_FILE ) ),
+			)
 		);
 	}
 

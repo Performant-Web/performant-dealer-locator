@@ -286,7 +286,7 @@ The map shows a numbered marker for each located dealer in the current results (
 - [ ] Given the block with `categories` set to one category, then only its dealers can be found.
 - [ ] Given the block in a block theme, in Elementor's shortcode widget and in the classic editor (shortcode), then the locator renders and searches in each.
 
-**F8 Screen, WP-CLI, status.** Code: `Admin\Screen` (CORE C3), `Rest`, `Status`, `Cli`. Tools → Dealer Locator, one screen, rendered by the server:
+**F8 Screen, WP-CLI, status.** Code: `Admin\Screen` (CORE C3), `Admin\ImportTab`, `Rest`, `Status`, `Cli`. Tools → Dealer Locator, one screen, rendered by the server:
 - **Status header** (`Status`), the first matching line:
 
 | Colour | Condition | Text | Cleared when |
@@ -318,7 +318,7 @@ WP-CLI (a person at the shell counts as the owner):
 
 ## 9. Design
 
-- **Components** (21, one job each; CORE excluded): `DealerType` (post type, taxonomy, meta registration and sanitising), `Countries` (the country list), `Admin\DealerEditor` (the meta box and list-table columns), `Dataset` (build, store, serve the public data), `Import\Parser` (CSV to rows), `Import\Mapper` (headers to fields, validation), `Import\Runner` (starts a dry run or import, the report), `Import\RowWriter` (matching, diff, writing), `Export`, `Geocoder` (the outside call and its pacing), `GeoCache` (the table), `Front\Locator` (server markup and the no-JavaScript list), `Front\Embed` (the block and the shortcode), `assets/locator.js` (data fetch, search rules, list), `assets/map.js` (map, markers, picker), `Jobs` (the job definitions on CORE C5: `DatasetJob`, `ImportJob`, `ExportJob`, `LookupJob`, and the daily `CleanupJob`), `Admin\Screen` (the three tabs), `Rest` (the routes), `Status` (header, Site Health, diagnostics content), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
+- **Components** (22, one job each; CORE excluded): `DealerType` (post type, taxonomy, meta registration and sanitising), `Countries` (the country list), `Admin\DealerEditor` (the meta box and list-table columns), `Dataset` (build, store, serve the public data), `Import\Parser` (CSV to rows), `Import\Mapper` (headers to fields, validation), `Import\Runner` (starts a dry run or import, the report), `Import\RowWriter` (matching, diff, writing), `Export`, `Geocoder` (the outside call and its pacing), `GeoCache` (the table), `Front\Locator` (server markup and the no-JavaScript list), `Front\Embed` (the block and the shortcode), `assets/locator.js` (data fetch, search rules, list), `assets/map.js` (map, markers, picker), `Jobs` (the job definitions on CORE C5: `DatasetJob`, `ImportJob`, `ExportJob`, `LookupJob`, and the daily `CleanupJob`), `Admin\Screen` (the three tabs), `Admin\ImportTab` (the Import and export tab's markup and starting data), `Rest` (the routes), `Status` (header, Site Health, diagnostics content), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
 - **CORE:** C1, C2, C3, C4, C5, C6, C7, C8, C12, C13. Built in this repo under `src/Core/` until the core package exists (C5 is `src/Core/Jobs.php`). It is our own code; Leaflet is the one third-party library, bundled in `assets/vendor/` at a pinned version with its licence file, and loaded only when a map is shown.
 - **Search runs in the browser** on the public data, so a search makes no request at all (address search apart) and the visitor's position never leaves the device. The rules of F4 live in `assets/locator.js` only; the server never ranks dealers.
 - **Data.**
@@ -374,7 +374,7 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | `src/Front/*`, `assets/locator.js`, `assets/locator.css` | F4, F6, F7 | logged-out visitor |
 | `assets/map.js`, `assets/vendor/leaflet/` | F6 | logged-out visitor, administrator (picker) |
 | `src/Jobs/*` | F1, F2, F3, F5, §14 (clean-up) | administrator |
-| `src/Admin/Screen.php`, `src/Status.php` | F8, F2, F3, F5 | administrator, subscriber (refused) |
+| `src/Admin/Screen.php`, `src/Admin/ImportTab.php`, `src/Status.php` | F8, F2, F3, F5 | administrator, subscriber (refused) |
 | `src/Rest.php` | F1 to F5, F8 | administrator, subscriber and logged-out (refused, two public routes apart) |
 | `src/Cli.php` | F8 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |

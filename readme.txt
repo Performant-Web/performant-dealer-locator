@@ -29,5 +29,6 @@ Turns an address into a location. The address is sent when the owner clicks "Loo
 * New: CSV import runs in batches (matching by key, then name and postcode), with a dry run first.
 * New: CSV export in batches, with every dealer and private field, guarded against formulas, downloaded through an administrator-only route.
 * New: a daily clean-up deletes import and export files older than 24 hours and geocode cache rows older than 90 days.
+* New: the Import and export tab on the Dealer Locator screen: upload, column mapping, dry-run report, import with progress and Cancel, and export with a download link.
 * In development.
 * New: the Dealer Locator block and the `[performant_dealer_locator]` shortcode, with a no-JavaScript dealer list.
