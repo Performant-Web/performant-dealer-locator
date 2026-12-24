@@ -259,6 +259,25 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Dealers published: 2', $block );
 	}
 
+	public function test_diagnostics_counts_match_each_dealer_state(): void {
+		$this->dealer();
+		$this->dealer( false );
+		$this->dealer( false, array( '_perfdealer_geo' => 'failed' ) );
+		for ( $i = 0; $i < 2; $i++ ) {
+			self::factory()->post->create(
+				array(
+					'post_type'   => 'perfdealer',
+					'post_status' => 'draft',
+				)
+			);
+		}
+		$block = Status::diagnostics_text();
+		$this->assertStringContainsString( 'Dealers published: 3', $block );
+		$this->assertStringContainsString( 'Dealers draft: 2', $block );
+		$this->assertStringContainsString( 'Dealers without location: 1', $block );
+		$this->assertStringContainsString( 'Location not found: 1', $block );
+	}
+
 	public function test_diagnostics_missing_table_is_a_red_problem(): void {
 		global $wpdb;
 		\Performant\DealerLocator\Lifecycle::ensure_table();

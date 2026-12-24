@@ -60,7 +60,8 @@ final class Status {
 	 * @return array{level:string,text:string,actions:array<int,array<int,string>>}
 	 */
 	public static function line(): array {
-		self::$failed = null;
+		self::$failed  = null;
+		self::$missing = null;
 
 		$error = Dataset::state( 'table_error' );
 		if ( is_string( $error ) && '' !== $error ) {
@@ -190,6 +191,8 @@ final class Status {
 	 */
 	public static function diagnostics( ?array $line = null ): array {
 		global $wpdb;
+		// First, so the counts below come from this request's line() and not from an earlier call's cache.
+		$line = $line ?? self::line();
 		self::prime_options();
 		$table = Lifecycle::table_name();
 
@@ -240,8 +243,6 @@ final class Status {
 			$facts[ $key ] = (string) $value;
 		}
 		$facts['Geocoder last response'] = is_scalar( $code ) && '' !== (string) $code ? (string) $code : 'none yet';
-
-		$line = $line ?? self::line();
 
 		$problems = in_array( $line['level'], array( 'red', 'amber' ), true ) ? $line['level'] . ': ' . $line['text'] : 'none found';
 
