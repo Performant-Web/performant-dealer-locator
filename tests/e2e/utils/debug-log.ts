@@ -85,8 +85,9 @@ export function runDueCron(): void {
 	// With Action Scheduler active our batches run from its queue, which WP-Cron wakes once a minute: run it now.
 	// Without it there is no queue to run; with it, a failed run throws here rather than as a later timeout.
 	// `run` refuses a group that doesn't exist (a fresh site, or after uninstall), so it runs only when ours has work.
+	// By hook, not --group: until Action Scheduler's own migration finishes (a fresh site), its runner says our group doesn't exist.
 	if ( actionSchedulerActive() && pendingActions() > 0 ) {
-		testsCli( 'wp action-scheduler run --group=perfdealer' );
+		testsCli( 'wp action-scheduler run --hooks=perfdealer_job_run' );
 	}
 }
 
