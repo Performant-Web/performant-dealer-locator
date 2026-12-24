@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { clearDebugLog, ourLogLines, readDebugLog, testsCli, wpCli } from '../utils/debug-log';
+import { actionSchedulerActive, clearDebugLog, ourLogLines, readDebugLog, runDueCron, testsCli, wpCli } from '../utils/debug-log';
 import { mainFlow, setPluginStatus } from '../utils/main-flow';
 
 // Org pain suite, lifecycle (QUALITY §3 and §3.1, SPEC §14): activate → the main flow → deactivate →
@@ -23,6 +23,15 @@ test.describe( 'Org pain suite: lifecycle', () => {
 		await setPluginStatus( requestUtils, 'active' );
 		clearDebugLog();
 		await mainFlow( { browser, page, admin, editor, requestUtils } );
+		// A rebuild runs through the job runner, so with Action Scheduler active our group holds an action
+		// (finished actions stay as rows): uninstall has to remove both, and the scan has to see them.
+		expect( wpCli( 'performant-dealers rebuild' ) ).toContain( 'Dealer data rebuilt' );
+		runDueCron();
+		if ( actionSchedulerActive() ) {
+			expect( leftovers(), 'the scan sees our Action Scheduler rows before uninstall' ).toEqual(
+				expect.arrayContaining( [ 'actionscheduler_action:perfdealer_job_run', 'actionscheduler_group:perfdealer' ] )
+			);
+		}
 
 		await setPluginStatus( requestUtils, 'inactive' );
 		expect( wpCli( 'plugin uninstall performant-dealer-locator --skip-delete' ) ).toContain( 'Success' );

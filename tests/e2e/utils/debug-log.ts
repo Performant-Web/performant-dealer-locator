@@ -83,7 +83,26 @@ export function outboundRequests(): OutboundRequest[] {
 export function runDueCron(): void {
 	testsCli( 'wp cron event run --due-now' );
 	// With Action Scheduler active our batches run from its queue, which WP-Cron wakes once a minute: run it now.
-	testsCli( 'wp action-scheduler run --group=perfdealer || true' );
+	// Without it there is no queue to run; with it, a failed run throws here rather than as a later timeout.
+	// `run` refuses a group that doesn't exist (a fresh site, or after uninstall), so it runs only when ours has work.
+	if ( actionSchedulerActive() && pendingActions() > 0 ) {
+		testsCli( 'wp action-scheduler run --group=perfdealer' );
+	}
+}
+
+/** Our pending Action Scheduler actions; 0 when the group doesn't exist. */
+function pendingActions(): number {
+	return Number( testsCli( 'wp action-scheduler action list --group=perfdealer --status=pending --format=count' ).trim() );
+}
+
+/** Whether Action Scheduler (the dev image's optional plugin) is active on the site under test. */
+export function actionSchedulerActive(): boolean {
+	try {
+		testsCli( 'wp plugin is-active action-scheduler' );
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /** Each autoloaded option's size in bytes (name and value), keyed by name. */
