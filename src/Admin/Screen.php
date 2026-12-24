@@ -10,6 +10,7 @@ namespace Performant\DealerLocator\Admin;
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Jobs\LookupJob;
 use Performant\DealerLocator\Lifecycle;
 use Performant\DealerLocator\Plugin;
 use Performant\DealerLocator\Status;
@@ -99,6 +100,7 @@ final class Screen {
 						'saved_s' => __( 'Saved.', 'performant-dealer-locator' ),
 						'network' => __( 'Could not save. Check your connection and try again.', 'performant-dealer-locator' ),
 						'import'  => ImportTab::strings(),
+						'lookup'  => self::lookup_strings(),
 					),
 				)
 			) . ';',
@@ -166,16 +168,44 @@ final class Screen {
 		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
 			echo '<tr><th scope="row">' . esc_html( $term->name ) . '</th><td>' . esc_html( number_format_i18n( (int) $term->count ) ) . '</td></tr>';
 		}
-		echo '</tbody></table><p>';
+		echo '</tbody></table>';
 		$buttons = array(
 			__( 'All dealers', 'performant-dealer-locator' ) => 'edit.php?post_type=' . DealerType::POST_TYPE,
 			__( 'Add dealer', 'performant-dealer-locator' )  => 'post-new.php?post_type=' . DealerType::POST_TYPE,
 			__( 'Categories', 'performant-dealer-locator' )  => 'edit-tags.php?taxonomy=' . DealerType::TAXONOMY . '&post_type=' . DealerType::POST_TYPE,
 		);
+		echo '<div id="perfdealer-lookup"><p>';
 		foreach ( $buttons as $label => $path ) {
 			echo '<a class="button" href="' . esc_url( admin_url( $path ) ) . '">' . esc_html( $label ) . '</a> ';
 		}
-		echo '</p>';
+		if ( $missing > 0 && LookupJob::waiting_count() > 0 ) {
+			echo '<button type="button" class="button" data-perfdealer-lookup="1">' . esc_html__( 'Look up missing locations', 'performant-dealer-locator' ) . '</button>';
+		}
+		echo '</p><div role="status"></div></div>';
+	}
+
+	/**
+	 * The texts of "Look up missing locations" (F5 use 2), for assets/admin.js.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function lookup_strings(): array {
+		return array(
+			'button'    => __( 'Look up missing locations', 'performant-dealer-locator' ),
+			/* translators: 1: dealers done, 2: dealers in this run. */
+			'progress'  => __( 'Looking up locations… %1$s of %2$s', 'performant-dealer-locator' ),
+			'cancel'    => __( 'Cancel', 'performant-dealer-locator' ),
+			/* translators: 1: dealers found, 2: dealers not found. */
+			'result'    => __( '%1$s found, %2$s not found.', 'performant-dealer-locator' ),
+			/* translators: %1$s: dealers still without a location. */
+			'remain'    => __( '%1$s still have no location: press the button again to look up the next 100.', 'performant-dealer-locator' ),
+			'blocked'   => __( 'The map service refused this site. See the status header.', 'performant-dealer-locator' ),
+			'busy'      => __( 'The map service is busy. Try again in a minute.', 'performant-dealer-locator' ),
+			'conflict'  => __( 'Another import, export or lookup is running. Wait for it to finish, or cancel it.', 'performant-dealer-locator' ),
+			'errors'    => __( "The map service didn't answer. Try again later.", 'performant-dealer-locator' ),
+			'cancelled' => __( 'Cancelled.', 'performant-dealer-locator' ),
+			'network'   => __( 'Could not save. Check your connection and try again.', 'performant-dealer-locator' ),
+		);
 	}
 
 	/**

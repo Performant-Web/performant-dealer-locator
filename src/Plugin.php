@@ -39,6 +39,7 @@ final class Plugin {
 		Jobs\ImportJob::init();
 		Jobs\ExportJob::init();
 		Jobs\CleanupJob::init();
+		Jobs\LookupJob::init();
 		Rest::init();
 		Front\Embed::init();
 		Lifecycle::register_hooks();

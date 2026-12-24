@@ -127,6 +127,21 @@ final class Jobs {
 	}
 
 	/**
+	 * Replace a finished job's result (a perfdealer_job_finished listener that sums up its run).
+	 *
+	 * @param string              $name   Job name.
+	 * @param array<string,mixed> $result Result.
+	 */
+	public static function set_result( string $name, array $result ): void {
+		$record = self::load( $name );
+		if ( $record['running'] ) {
+			return;
+		}
+		$record['result'] = $result;
+		self::save( $name, $record );
+	}
+
+	/**
 	 * Remove every scheduled batch of ours (deactivation, uninstall). Job state stays.
 	 */
 	public static function unschedule_all(): void {

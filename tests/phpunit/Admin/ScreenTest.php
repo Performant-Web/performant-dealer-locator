@@ -99,6 +99,17 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Keep data when the plugin is deleted', $html );
 	}
 
+	public function test_dealers_tab_has_the_lookup_button_only_with_a_none_dealer(): void {
+		$failed = $this->dealer();
+		update_post_meta( $failed, '_perfdealer_geo', 'failed' );
+		$this->dealer( true );
+		$this->assertStringNotContainsString( 'data-perfdealer-lookup', $this->page() );
+		$this->dealer();
+		$html = $this->page();
+		$this->assertStringContainsString( 'id="perfdealer-lookup"', $html );
+		$this->assertStringContainsString( 'data-perfdealer-lookup="1">Look up missing locations</button>', $html );
+	}
+
 	public function test_unknown_tab_shows_dealers(): void {
 		$_GET['tab'] = 'nonsense';
 		ob_start();

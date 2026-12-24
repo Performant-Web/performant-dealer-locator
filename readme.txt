@@ -35,6 +35,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: "Look up missing locations" on the Dealers tab, in the status header and after an import: up to 100 dealers without a location per press, one geocoder call every 1.5 seconds, with progress, Cancel and a found / not found report. "Find on map" waits while it runs.
 * New: "Find on map" in the dealer editor looks the address up once with the geocoder (at most one call every 1.5 seconds) and fills in the coordinates; the status header says when the map service refuses the site.
 * New: CSV import runs in batches (matching by key, then name and postcode), with a dry run first.
 * New: CSV export in batches, with every dealer and private field, guarded against formulas, downloaded through an administrator-only route.

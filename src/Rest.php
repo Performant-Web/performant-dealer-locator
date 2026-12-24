@@ -12,6 +12,7 @@ use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Import\Mapper;
 use Performant\DealerLocator\Import\Runner;
+use Performant\DealerLocator\Jobs\LookupJob;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -46,6 +47,23 @@ final class Rest {
 		Base::admin( '/status', WP_REST_Server::READABLE, array( self::class, 'status' ) );
 		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
 		Base::admin( '/geocode-dealer', WP_REST_Server::CREATABLE, array( self::class, 'geocode_dealer' ) );
+		Base::admin( '/lookup', WP_REST_Server::CREATABLE, array( self::class, 'lookup' ) );
+	}
+
+	/**
+	 * "Look up missing locations" (F5 use 2): 202 with the run's size, 200 when none wait, 409 when busy.
+	 *
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function lookup() {
+		$total = Runner::busy() ? -1 : LookupJob::start();
+		if ( $total < 0 ) {
+			return Base::error( 'busy', __( 'Another import, export or lookup is running. Wait for it to finish, or cancel it.', 'performant-dealer-locator' ), 409 );
+		}
+		if ( 0 === $total ) {
+			return new WP_REST_Response( array( 'started' => false, 'remain' => 0 ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		}
+		return new WP_REST_Response( array( 'started' => true, 'total' => $total ), 202 ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 	}
 
 	/**
@@ -142,10 +160,10 @@ final class Rest {
 	}
 
 	/**
-	 * Ask the running import or export to stop.
+	 * Ask the running import, export or lookup to stop.
 	 */
 	public static function cancel(): WP_REST_Response {
-		foreach ( array( 'import', 'export' ) as $name ) {
+		foreach ( array( 'import', 'export', LookupJob::NAME ) as $name ) {
 			if ( Jobs::is_running( $name ) ) {
 				Jobs::cancel( $name );
 				return new WP_REST_Response( array( 'cancelled' => $name ) );
@@ -159,7 +177,7 @@ final class Rest {
 	 */
 	public static function status(): WP_REST_Response {
 		$jobs = array();
-		foreach ( array( 'import', 'export', 'dataset' ) as $name ) {
+		foreach ( array( 'import', 'export', 'dataset', LookupJob::NAME ) as $name ) {
 			$jobs[ $name ] = array_diff_key( Jobs::status( $name ), array( 'result' => 1 ) );
 		}
 		$report = Runner::report();
@@ -182,6 +200,7 @@ final class Rest {
 				'import' => $report,
 				'mode'   => Runner::mode(),
 				'export' => $export,
+				'lookup' => LookupJob::last(),
 			)
 		);
 	}
@@ -230,11 +249,15 @@ final class Rest {
 	}
 
 	/**
-	 * "Find on map" (F5 use 1): one lookup for the editor's address, always 200.
+	 * "Find on map" (F5 use 1): one lookup for the editor's address; 409 while the lookup job runs.
 	 *
 	 * @param WP_REST_Request $request Request with address1, address2, city, region, postcode, country.
+	 * @return WP_REST_Response|\WP_Error
 	 */
-	public static function geocode_dealer( WP_REST_Request $request ): WP_REST_Response {
+	public static function geocode_dealer( WP_REST_Request $request ) {
+		if ( Jobs::is_running( LookupJob::NAME ) ) {
+			return Base::error( 'busy', __( 'The location lookup is running. Wait for it to finish, or cancel it.', 'performant-dealer-locator' ), 409 );
+		}
 		$fields = array();
 		foreach ( array_keys( Geocoder::ADDRESS_LIMITS ) as $name ) {
 			$value           = $request->get_param( $name );

@@ -307,4 +307,66 @@ class RestTest extends WP_UnitTestCase {
 		delete_option( 'dllab_geocoder' );
 		delete_option( 'dllab_geocoder_calls' );
 	}
+
+	private function none_dealer(): int {
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => 'Lookup' ) );
+		update_post_meta( $id, '_perfdealer_city', 'Toronto' );
+		return $id;
+	}
+
+	public function test_lookup_route() {
+		delete_option( 'perfdealer_job_lookup' );
+		delete_option( 'perfdealer_job_import' );
+		$this->none_dealer();
+		$this->assertSame( 401, $this->post( '/lookup' )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->post( '/lookup' )->get_status() );
+		$this->admin();
+
+		Jobs::start( 'import' );
+		$busy = $this->post( '/lookup' );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfdealer_busy', $busy->get_data()['code'] );
+		delete_option( 'perfdealer_job_import' );
+
+		$started = $this->post( '/lookup' );
+		$this->assertSame( 202, $started->get_status() );
+		$this->assertSame( array( 'started' => true, 'total' => 1 ), $started->get_data() ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( 409, $this->post( '/lookup' )->get_status() );
+		$this->assertArrayHasKey( 'lookup', $this->status_data()['jobs'] );
+	}
+
+	public function test_lookup_with_no_none_dealer_does_not_start() {
+		delete_option( 'perfdealer_job_lookup' );
+		$this->admin();
+		$response = $this->post( '/lookup' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'started' => false, 'remain' => 0 ), $response->get_data() ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+	}
+
+	public function test_geocode_dealer_is_busy_while_the_lookup_runs_and_cancel_stops_it() {
+		delete_option( 'perfdealer_job_lookup' );
+		delete_option( 'dllab_geocoder_calls' );
+		$this->none_dealer();
+		$this->admin();
+		$this->assertSame( 202, $this->post( '/lookup' )->get_status() );
+
+		$busy = $this->geocode_dealer( array( 'city' => 'Toronto' ) );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfdealer_busy', $busy->get_data()['code'] );
+		$this->assertSame( array(), get_option( 'dllab_geocoder_calls', array() ) );
+
+		$this->assertSame( array( 'cancelled' => 'lookup' ), $this->post( '/jobs/cancel' )->get_data() );
+		do_action( Jobs::HOOK, 'lookup' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertFalse( Jobs::is_running( 'lookup' ) );
+		$this->assertSame( array(), get_option( 'dllab_geocoder_calls', array() ) );
+		$last = $this->status_data()['lookup'];
+		$this->assertSame( 'cancelled', $last['stopped'] );
+		$this->assertSame( 1, $last['remain'] );
+	}
+
+	private function status_data(): array {
+		$request = new WP_REST_Request( 'GET', '/performant-dealers/v1/status' );
+		return rest_get_server()->dispatch( $request )->get_data();
+	}
 }
