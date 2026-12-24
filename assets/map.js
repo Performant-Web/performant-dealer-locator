@@ -46,6 +46,9 @@
 	/**
 	 * A Leaflet map with the tile layer and the always-visible attribution.
 	 * `onError` runs on a tile error before any tile has loaded.
+	 * @param {Element}    area
+	 * @param {Object}     config
+	 * @param {() => void} onError
 	 */
 	function baseMap( area, config, onError ) {
 		const map = L.map( area, { attributionControl: false } ).setView(
@@ -124,7 +127,10 @@
 		root.addEventListener( 'perfdealer:show', ( event ) => {
 			const marker = byId[ event.detail.id ];
 			if ( marker ) {
-				map.setView( marker.getLatLng(), Math.max( map.getZoom(), START_ZOOM ) );
+				map.setView(
+					marker.getLatLng(),
+					Math.max( map.getZoom(), START_ZOOM )
+				);
 				marker.openPopup();
 			}
 		} );
@@ -135,9 +141,12 @@
 	 * options: tileUrl, tileAttribution, tileAttributionUrl, lat, lng (numbers or null),
 	 * onPick( lat, lng ) on each click or drag end, onError().
 	 * Returns { move( lat, lng ) } for the editor's typed coordinates.
+	 * @param {Element} element
+	 * @param {Object}  options
 	 */
 	function picker( element, options ) {
-		const has = typeof options.lat === 'number' && typeof options.lng === 'number';
+		const has =
+			typeof options.lat === 'number' && typeof options.lng === 'number';
 		const map = baseMap( element, options, options.onError );
 		let pin = null;
 

@@ -1,17 +1,32 @@
 /* The dealer editor: "Find on map" (one geocoder lookup per click, through POST /geocode-dealer) and "Place on map" (the picker, loaded on its press). Vanilla JS, no build. */
 ( function () {
-	var button = document.getElementById( 'perfdealer-find-on-map' );
-	var status = document.getElementById( 'perfdealer-find-status' );
-	var source = document.getElementById( 'perfdealer_geo_source' );
-	var lat = document.getElementById( 'perfdealer_lat' );
-	var lng = document.getElementById( 'perfdealer_lng' );
-	if ( ! button || ! status || ! source || ! lat || ! lng || ! window.wp || ! window.wp.apiFetch ) {
+	const button = document.getElementById( 'perfdealer-find-on-map' );
+	const status = document.getElementById( 'perfdealer-find-status' );
+	const source = document.getElementById( 'perfdealer_geo_source' );
+	const lat = document.getElementById( 'perfdealer_lat' );
+	const lng = document.getElementById( 'perfdealer_lng' );
+	if (
+		! button ||
+		! status ||
+		! source ||
+		! lat ||
+		! lng ||
+		! window.wp ||
+		! window.wp.apiFetch
+	) {
 		return;
 	}
-	var names = [ 'address1', 'address2', 'city', 'region', 'postcode', 'country' ];
+	const names = [
+		'address1',
+		'address2',
+		'city',
+		'region',
+		'postcode',
+		'country',
+	];
 
 	function value( name ) {
-		var el = document.getElementById( 'perfdealer_' + name );
+		const el = document.getElementById( 'perfdealer_' + name );
 		return el ? el.value : '';
 	}
 
@@ -22,13 +37,18 @@
 	} );
 
 	button.addEventListener( 'click', function () {
-		var data = {};
+		const data = {};
 		names.forEach( function ( name ) {
 			data[ name ] = value( name );
 		} );
 		button.disabled = true;
 		status.textContent = '';
-		window.wp.apiFetch( { path: '/performant-dealers/v1/geocode-dealer', method: 'POST', data: data } )
+		window.wp
+			.apiFetch( {
+				path: '/performant-dealers/v1/geocode-dealer',
+				method: 'POST',
+				data,
+			} )
 			.then( function ( res ) {
 				if ( res && res.found ) {
 					lat.value = String( res.lat );
@@ -46,25 +66,25 @@
 				button.disabled = false;
 			} );
 	} );
-}() );
+} )();
 
 // "Place on map": Leaflet and map.js load only on the press, so the admin contacts no tile host before it.
 ( function () {
-	var button = document.getElementById( 'perfdealer-place-on-map' );
-	var area = document.getElementById( 'perfdealer-picker' );
-	var status = document.getElementById( 'perfdealer-picker-status' );
-	var lat = document.getElementById( 'perfdealer_lat' );
-	var lng = document.getElementById( 'perfdealer_lng' );
-	var config = window.perfdealerEditor;
+	const button = document.getElementById( 'perfdealer-place-on-map' );
+	const area = document.getElementById( 'perfdealer-picker' );
+	const status = document.getElementById( 'perfdealer-picker-status' );
+	const lat = document.getElementById( 'perfdealer_lat' );
+	const lng = document.getElementById( 'perfdealer_lng' );
+	const config = window.perfdealerEditor;
 	if ( ! button || ! area || ! status || ! lat || ! lng || ! config ) {
 		return;
 	}
-	var loading = null;
-	var picker = null;
+	let loading = null;
+	let picker = null;
 
 	function loadScript( src ) {
 		return new Promise( function ( resolve, reject ) {
-			var script = document.createElement( 'script' );
+			const script = document.createElement( 'script' );
 			script.src = src;
 			script.onload = resolve;
 			script.onerror = reject;
@@ -74,7 +94,7 @@
 
 	function load() {
 		if ( ! loading ) {
-			var css = document.createElement( 'link' );
+			const css = document.createElement( 'link' );
 			css.rel = 'stylesheet';
 			css.href = config.leafletCss;
 			document.head.appendChild( css );
@@ -91,12 +111,14 @@
 	}
 
 	function number( el, limit ) {
-		var text = el.value.trim();
-		var n = Number( text );
-		return text !== '' && isFinite( n ) && Math.abs( n ) <= limit ? n : null;
+		const text = el.value.trim();
+		const n = Number( text );
+		return text !== '' && isFinite( n ) && Math.abs( n ) <= limit
+			? n
+			: null;
 	}
 
-	var writing = false;
+	let writing = false;
 
 	function write( el, value ) {
 		writing = true;
@@ -111,8 +133,8 @@
 	}
 
 	function typed() {
-		var a = number( lat, 90 );
-		var b = number( lng, 180 );
+		const a = number( lat, 90 );
+		const b = number( lng, 180 );
 		if ( ! writing && picker && a !== null && b !== null ) {
 			picker.move( a, b );
 		}
@@ -123,9 +145,9 @@
 		if ( picker ) {
 			return;
 		}
-		var a = number( lat, 90 );
-		var b = number( lng, 180 );
-		var has = a !== null && b !== null;
+		const a = number( lat, 90 );
+		const b = number( lng, 180 );
+		const has = a !== null && b !== null;
 		status.textContent = has ? '' : config.labels.hint;
 		load()
 			.then( function () {
@@ -139,7 +161,7 @@
 					lat: has ? a : null,
 					lng: has ? b : null,
 					onError: fail,
-					onPick: function ( la, ln ) {
+					onPick( la, ln ) {
 						status.textContent = '';
 						write( lat, la );
 						write( lng, ln );
@@ -152,4 +174,4 @@
 	[ lat, lng ].forEach( function ( el ) {
 		el.addEventListener( 'input', typed );
 	} );
-}() );
+} )();
