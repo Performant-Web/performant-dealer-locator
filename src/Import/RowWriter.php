@@ -185,7 +185,9 @@ final class RowWriter {
 	 */
 	private function same( int $id, string $field, $value ): bool {
 		if ( 'name' === $field ) {
-			return get_the_title( $id ) === $value || (string) get_post_field( 'post_title', $id, 'raw' ) === $value;
+			$raw = (string) get_post_field( 'post_title', $id, 'raw' );
+			// The export writes the title with its entities decoded (F3), so compare it that way too.
+			return get_the_title( $id ) === $value || $raw === $value || html_entity_decode( $raw, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) === $value;
 		}
 		if ( 'categories' === $field ) {
 			$have = wp_get_object_terms( $id, DealerType::TAXONOMY, array( 'fields' => 'names' ) );

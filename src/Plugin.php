@@ -37,6 +37,7 @@ final class Plugin {
 		Core\Jobs::init();
 		Dataset::init();
 		Jobs\ImportJob::init();
+		Jobs\ExportJob::init();
 		Rest::init();
 		Front\Embed::init();
 		Lifecycle::register_hooks();
