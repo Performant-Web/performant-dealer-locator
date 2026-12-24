@@ -7,6 +7,8 @@
 
 namespace Performant\DealerLocator;
 
+use Performant\DealerLocator\Jobs\CleanupJob;
+
 /**
  * The plugin's life in a WordPress site. Makes no HTTP request and prints no notice.
  */
@@ -67,12 +69,24 @@ final class Lifecycle {
 		if ( '' === Dataset::get() && Dataset::has_dealers() ) {
 			Dataset::start();
 		}
+		self::schedule_cleanup();
+	}
+
+	/**
+	 * Schedule the daily clean-up, first run one day from now. Does nothing when it is already scheduled.
+	 */
+	private static function schedule_cleanup(): void {
+		if ( false === wp_next_scheduled( CleanupJob::HOOK ) ) {
+			wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', CleanupJob::HOOK );
+		}
 	}
 
 	/**
 	 * Run each migration above the stored version, in order, then store the new version.
 	 */
 	public static function maybe_upgrade(): void {
+		// Sites upgraded without reactivation get the daily clean-up too (admin only, see register_hooks()).
+		self::schedule_cleanup();
 		$stored = (int) get_option( self::DB_VERSION_OPTION, 0 );
 		if ( $stored >= self::SCHEMA_VERSION ) {
 			return;
@@ -136,7 +150,7 @@ final class Lifecycle {
 	 *
 	 * @param string $table Full table name.
 	 */
-	private static function table_exists( string $table ): bool {
+	public static function table_exists( string $table ): bool {
 		global $wpdb;
 		$suppress = $wpdb->suppress_errors( true );
 		$found    = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table; // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -187,6 +201,7 @@ final class Lifecycle {
 	 */
 	private static function deactivate_site(): void {
 		Core\Jobs::unschedule_all();
+		wp_clear_scheduled_hook( CleanupJob::HOOK );
 		self::clear_files();
 	}
 
