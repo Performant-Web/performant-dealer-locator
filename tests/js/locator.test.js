@@ -1,6 +1,6 @@
 const { test } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
-const { search, formatDistance, wantsGeocode } = require( '../../assets/locator.js' );
+const { search, formatDistance, wantsGeocode, mapDealers, startDealers } = require( '../../assets/locator.js' );
 
 const dealers = [
 	{ id: 1, name: 'Toronto Front', city: 'Toronto', region: 'ON', postcode: 'M5V 2T6', country: 'CA', lat: 43.6414, lng: -79.3894, categories: [ 1 ] },
@@ -103,4 +103,30 @@ test( 'a found point sorts the results from it', () => {
 test( 'found: false leaves the no-dealer state', () => {
 	const r = search( { ...base, query: '100 King St W Toronto', origin: null } );
 	assert.equal( r.found, false );
+} );
+
+const ctx = { directions: 'https://x.test/?to={lat},{lng}', countries: { CA: 'Canada' } };
+
+test( 'the map hand-off holds only located dealers, numbered by list position', () => {
+	const items = [
+		{ dealer: dealers[ 0 ], distance: 1 },
+		{ dealer: { id: 9, name: 'No point', city: 'X' }, distance: null },
+		{ dealer: dealers[ 2 ], distance: 5 },
+	];
+	const out = mapDealers( items, ctx );
+	assert.deepEqual( out.map( ( d ) => [ d.id, d.number ] ), [ [ 1, 1 ], [ 3, 3 ] ] );
+	assert.equal( out[ 0 ].directions, 'https://x.test/?to=43.6414,-79.3894' );
+	assert.deepEqual( out[ 0 ].lines, [ 'Toronto ON M5V 2T6', 'Canada' ] );
+} );
+
+test( 'before a search the map gets the first 500 located dealers by name, unnumbered', () => {
+	const many = [];
+	for ( let i = 0; i < 600; i++ ) {
+		many.push( { id: i, name: 'Dealer ' + String( i ).padStart( 3, '0' ), lat: 1, lng: 2 } );
+	}
+	many.push( { id: 999, name: 'Aaa unlocated' } );
+	const out = startDealers( many, ctx, 'en' );
+	assert.equal( out.length, 500 );
+	assert.equal( out[ 0 ].name, 'Dealer 000' );
+	assert.ok( out.every( ( d ) => d.number === null ) );
 } );

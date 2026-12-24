@@ -54,6 +54,9 @@ final class Locator {
 			'showing' => __( 'Showing %1$d of %2$d', 'performant-dealer-locator' ),
 			/* translators: %s: the radius with its unit, such as "50 km". */
 			'none_within' => __( 'No dealer within %s. The nearest are:', 'performant-dealer-locator' ),
+			'map' => __( 'Map of dealers', 'performant-dealer-locator' ),
+			'showOnMap' => __( 'Show on map', 'performant-dealer-locator' ),
+			'mapError' => __( 'The map could not be loaded.', 'performant-dealer-locator' ),
 			'no_js' => __( 'Our dealers', 'performant-dealer-locator' ),
 		);
 		// phpcs:enable WordPress.Arrays.MultipleStatementAlignment
@@ -88,23 +91,41 @@ final class Locator {
 
 		$unit   = (string) Settings::get( 'unit' );
 		$config = array(
-			'endpoint'      => rest_url( 'performant-dealers/v1/dealers' ),
-			'radius'        => (int) ( $atts['radius'] ?? Settings::get( 'radius' ) ),
-			'unit'          => $unit,
-			'results'       => (int) Settings::get( 'results' ),
-			'categories'    => $limit,
-			'showMap'       => (string) ( $atts['show_map'] ?? 'button' ),
-			'addressSearch' => (bool) Settings::get( 'address_search' ),
-			'geocodeUrl'    => rest_url( 'performant-dealers/v1/geocode' ),
-			'directions'    => self::directions(),
-			'labels'        => $labels,
+			'endpoint'           => rest_url( 'performant-dealers/v1/dealers' ),
+			'radius'             => (int) ( $atts['radius'] ?? Settings::get( 'radius' ) ),
+			'unit'               => $unit,
+			'results'            => (int) Settings::get( 'results' ),
+			'categories'         => $limit,
+			'showMap'            => (string) ( $atts['show_map'] ?? 'button' ),
+			'addressSearch'      => (bool) Settings::get( 'address_search' ),
+			'geocodeUrl'         => rest_url( 'performant-dealers/v1/geocode' ),
+			'directions'         => self::directions(),
+			'map'                => array(
+				'leafletJs'  => self::asset( 'assets/vendor/leaflet/leaflet.js' ),
+				'leafletCss' => self::asset( 'assets/vendor/leaflet/leaflet.css' ),
+				'mapJs'      => self::asset( 'assets/map.js' ),
+			),
+			'tileUrl'            => (string) Settings::get( 'tile_url' ),
+			'tileAttribution'    => (string) Settings::get( 'tile_attribution' ),
+			'tileAttributionUrl' => (string) Settings::get( 'tile_attribution_url' ),
+			'labels'             => $labels,
 		);
 
 		$html  = '<div class="perfdealer-locator" id="' . esc_attr( $id ) . '" data-perfdealer="' . esc_attr( (string) wp_json_encode( $config ) ) . '">';
 		$html .= self::form( $id, $config, $labels, self::categories( (array) ( $data['categories'] ?? array() ), $limit ) );
+		$html .= '<div class="perfdealer-map" hidden></div>';
 		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
 		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ) ) . '</noscript>';
 		return $html . '</div>';
+	}
+
+	/**
+	 * The address of a file under the plugin, for the script that loads the map on demand (nothing is enqueued).
+	 *
+	 * @param string $path Path under the plugin.
+	 */
+	private static function asset( string $path ): string {
+		return add_query_arg( 'ver', PERFDEALER_VERSION, plugins_url( $path, PERFDEALER_FILE ) );
 	}
 
 	/**
