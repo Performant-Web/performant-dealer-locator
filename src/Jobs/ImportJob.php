@@ -122,7 +122,7 @@ final class ImportJob {
 			$state['keys'][ mb_strtolower( $fields['key'] ) ] = 1;
 		}
 		if ( 'run' === $state['mode'] && in_array( $line, $state['duplicates'], true ) ) {
-			self::skip( $state, $line, self::duplicate_reason() );
+			self::skip( $state, $line, self::duplicate_reason( (int) ( $state['duplicate_of'][ $line ] ?? 0 ) ) );
 			return;
 		}
 		if ( null !== $result['error'] ) {
@@ -204,14 +204,17 @@ final class ImportJob {
 	/**
 	 * The later row wins: the earlier one for the same dealer becomes a skipped duplicate.
 	 *
+	 * The reason is provisional until finish_rows() knows the last line for the dealer.
+	 *
 	 * @param array<string,mixed> $state   State, changed.
 	 * @param int                 $line    Line.
 	 * @param string              $outcome Outcome of this line.
 	 * @param string              $token   Dealer token.
 	 */
 	private static function track_duplicate( array &$state, int $line, string $outcome, string $token ): void {
+		$displaced = array();
 		if ( isset( $state['last'][ $token ] ) ) {
-			list( $old_line, $old_outcome ) = $state['last'][ $token ];
+			list( $old_line, $old_outcome, $displaced ) = $state['last'][ $token ];
 			if ( 'added' === $old_outcome ) {
 				--$state['added'];
 			} elseif ( 'updated' === $old_outcome ) {
@@ -220,16 +223,52 @@ final class ImportJob {
 				--$state['unchanged'];
 			}
 			$state['duplicates'][] = $old_line;
-			self::skip( $state, $old_line, self::duplicate_reason() );
+			$displaced[]           = $old_line;
+			self::skip( $state, $old_line, self::duplicate_reason( $line ) );
 		}
-		$state['last'][ $token ] = array( $line, $outcome );
+		$state['last'][ $token ] = array( $line, $outcome, $displaced );
 	}
 
 	/**
-	 * The reason for a duplicate line.
+	 * Each earlier line of a dealer points to the last line for that dealer, the one that is used.
+	 *
+	 * @param array<string,array{0:int,1:string,2:int[]}> $last Per dealer: last line, its outcome, earlier lines.
+	 * @return array<int,int> Earlier line => last line.
 	 */
-	private static function duplicate_reason(): string {
-		return __( 'A later line of this file updates the same dealer; that later line is used.', 'performant-dealer-locator' );
+	private static function winners( array $last ): array {
+		$winner = array();
+		foreach ( $last as $entry ) {
+			foreach ( $entry[2] as $line ) {
+				$winner[ $line ] = $entry[0];
+			}
+		}
+		return $winner;
+	}
+
+	/**
+	 * Name the line that is used in the reason of each skipped duplicate.
+	 *
+	 * @param array<int,array{line:int,reason:string}> $rows   Skipped rows.
+	 * @param array<int,int>                           $winner Earlier line => last line.
+	 * @return array<int,array{line:int,reason:string}>
+	 */
+	private static function with_winners( array $rows, array $winner ): array {
+		foreach ( $rows as $i => $row ) {
+			if ( isset( $winner[ $row['line'] ] ) ) {
+				$rows[ $i ]['reason'] = self::duplicate_reason( $winner[ $row['line'] ] );
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * The reason for a duplicate line, naming the line that is used.
+	 *
+	 * @param int $winner The last line for the dealer.
+	 */
+	private static function duplicate_reason( int $winner ): string {
+		/* translators: %d: line number in the file. */
+		return sprintf( __( 'Line %d of this file updates the same dealer; that later line is used.', 'performant-dealer-locator' ), $winner );
 	}
 
 	/**
@@ -258,6 +297,10 @@ final class ImportJob {
 	private static function finish_rows( array $state ): array {
 		$state['total'] = $state['rows_done'];
 		sort( $state['duplicates'] );
+		if ( 'dry' === $state['mode'] ) {
+			$state['duplicate_of'] = self::winners( $state['last'] );
+			$state['skipped_rows'] = self::with_winners( $state['skipped_rows'], $state['duplicate_of'] );
+		}
 		if ( $state['has_key_column'] ) {
 			$state['not_in_file'] = count( Runner::missing_ids( $state['keys'], 0 ) );
 		}

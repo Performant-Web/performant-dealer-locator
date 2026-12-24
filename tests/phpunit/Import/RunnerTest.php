@@ -150,12 +150,30 @@ class RunnerTest extends WP_UnitTestCase {
 	}
 
 	public function test_later_duplicate_row_wins(): void {
-		$path   = $this->file( "key,name,phone\nk,One,1\nk,One,2\n" );
-		$report = $this->dry_and_run( $path, array( 'key', 'name', 'phone' ) );
+		$path = $this->file( "key,name,phone\nk,One,1\nk,One,2\n" );
+		$this->assertTrue( Runner::start_dry_run( $path, array( 'key', 'name', 'phone' ) ) );
+		$this->drive();
+		$this->assertSame( 'Line 3 of this file updates the same dealer; that later line is used.', Runner::report()['skipped_rows'][0]['reason'] );
+		$this->assertTrue( Runner::start_run( $path, false ) );
+		$this->drive();
+		$report = (array) Runner::report();
 		$this->assertSame( array( 2 ), $report['duplicates'] );
 		$this->assertSame( 1, $report['added'] );
 		$this->assertSame( 1, $report['skipped'] );
+		$this->assertSame( 'Line 3 of this file updates the same dealer; that later line is used.', $report['skipped_rows'][0]['reason'] );
 		$this->assertSame( '2', get_post_meta( $this->by_key( 'k' ), '_perfdealer_phone', true ) );
+	}
+
+	public function test_every_earlier_duplicate_names_the_last_line(): void {
+		$path   = $this->file( "key,name,phone\nk,One,1\nk,One,2\nk,One,3\n" );
+		$report = $this->dry_and_run( $path, array( 'key', 'name', 'phone' ) );
+		$this->assertSame( array( 2, 3 ), $report['duplicates'] );
+		$this->assertSame( 1, $report['added'] );
+		$this->assertSame( 2, $report['skipped'] );
+		$this->assertSame( array( 2, 3 ), array_column( $report['skipped_rows'], 'line' ) );
+		$reason = 'Line 4 of this file updates the same dealer; that later line is used.';
+		$this->assertSame( array( $reason, $reason ), array_column( $report['skipped_rows'], 'reason' ) );
+		$this->assertSame( '3', get_post_meta( $this->by_key( 'k' ), '_perfdealer_phone', true ) );
 	}
 
 	public function test_delete_missing_trashes_keyed_dealers_only_when_ticked(): void {
