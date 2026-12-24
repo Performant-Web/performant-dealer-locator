@@ -11,6 +11,7 @@
 
 namespace Performant\DealerLocator\Tests;
 
+use Performant\DealerLocator\Core\Clock;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\Lifecycle;
@@ -266,5 +267,44 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 'import', $this->post( '/jobs/cancel' )->get_data()['cancelled'] );
 		$this->drive_import();
 		$this->assertFalse( Jobs::is_running( 'import' ) );
+	}
+
+	private function geocode_dealer( array $body ): \WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/performant-dealers/v1/geocode-dealer' );
+		$request->set_body_params( $body );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_geocode_dealer() {
+		require_once dirname( __DIR__ ) . '/fixtures/dealer-lab/dealer-lab.php';
+		Clock::freeze( 1000.0 );
+		delete_option( 'dllab_geocoder_calls' );
+		$address = array( 'address1' => '1 Front St W', 'city' => 'Toronto', 'region' => 'ON', 'postcode' => 'M5V 2T6', 'country' => 'CA' );
+
+		$this->assertSame( 401, $this->geocode_dealer( $address )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->geocode_dealer( $address )->get_status() );
+		$this->assertSame( array(), get_option( 'dllab_geocoder_calls', array() ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$found = $this->geocode_dealer( $address );
+		$this->assertSame( 200, $found->get_status() );
+		$this->assertSame( array( 'found' => true, 'lat' => 43.6532, 'lng' => -79.3832 ), $found->get_data() );
+		$calls = get_option( 'dllab_geocoder_calls' );
+		$this->assertCount( 1, $calls );
+		$this->assertStringContainsString( 'q=' . rawurlencode( '1 Front St W, Toronto, ON, M5V 2T6, Canada' ), $calls[0]['url'] );
+
+		delete_option( 'dllab_geocoder_calls' );
+		$none = $this->geocode_dealer( array( 'address1' => '1 Front St W', 'country' => 'CA' ) );
+		$this->assertSame( 200, $none->get_status() );
+		$this->assertSame( array( 'found' => false, 'message' => 'No place found for this address. Check it, or use Place on map.' ), $none->get_data() );
+		$this->assertSame( array(), get_option( 'dllab_geocoder_calls', array() ) );
+
+		update_option( 'dllab_geocoder', '429' );
+		$this->assertSame( 'The map service is busy. Try again in a minute.', $this->geocode_dealer( $address )->get_data()['message'] );
+
+		Clock::freeze( null );
+		delete_option( 'dllab_geocoder' );
+		delete_option( 'dllab_geocoder_calls' );
 	}
 }

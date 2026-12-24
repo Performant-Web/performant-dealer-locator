@@ -8,6 +8,9 @@
 namespace Performant\DealerLocator\Tests;
 
 use Performant\DealerLocator\Admin\DealerEditor;
+use Performant\DealerLocator\Core\Clock;
+use Performant\DealerLocator\Core\Settings;
+use Performant\DealerLocator\Geocoder;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\Status;
 use WP_Query;
@@ -137,6 +140,32 @@ class StatusTest extends WP_UnitTestCase {
 		Dataset::set_state( 'last_build', null );
 		add_filter( 'perfdealer_max_dealers', static fn() => 1 );
 		$this->assertStringContainsString( 'is the limit', Status::line()['text'] );
+	}
+
+	public function test_geocoder_refusal_is_red_until_cleared() {
+		require_once dirname( __DIR__ ) . '/fixtures/dealer-lab/dealer-lab.php';
+		Clock::freeze( 1000.0 );
+		$this->dealer( false );
+		Dataset::set_state( 'last_build', array( 'result' => 'failed', 'error' => 'x' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		add_filter( 'perfdealer_max_dealers', static fn() => 1 );
+		$text = "The map service refused this site's requests. Check its usage policy, or set your own geocoder address.";
+
+		update_option( 'dllab_geocoder', '403' );
+		Geocoder::find( 'a, b', 'dealer' );
+		$this->assertSame( array( 'level' => 'red', 'text' => $text, 'actions' => array() ), Status::line() ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		update_option( 'dllab_geocoder', 'point' );
+		Geocoder::find( 'a, b', 'dealer' );
+		$this->assertNotSame( $text, Status::line()['text'] );
+
+		update_option( 'dllab_geocoder', '403' );
+		Geocoder::find( 'a, b', 'dealer' );
+		$this->assertSame( $text, Status::line()['text'] );
+		$this->assertTrue( Settings::save( array( 'geocoder_url' => 'https://geo.example.com/search' ) ) );
+		$this->assertNotSame( $text, Status::line()['text'] );
+
+		Clock::freeze( null );
+		delete_option( 'dllab_geocoder' );
+		delete_option( 'dllab_geocoder_calls' );
 	}
 
 	public function test_line_uses_few_queries() {

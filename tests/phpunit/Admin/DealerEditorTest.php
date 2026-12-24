@@ -143,6 +143,34 @@ class DealerEditorTest extends WP_UnitTestCase {
 		$this->assertSame( 'manual', $this->meta( $id, 'geo' ) );
 	}
 
+	public function test_found_coordinates_become_lookup() {
+		$id     = $this->dealer();
+		$fields = $this->fields( 'lat', '43.648', 'lng', '-79.385' );
+		$_POST  = array(
+			'perfdealer'             => $fields,
+			'perfdealer_geo_source'  => 'lookup',
+			'perfdealer_dealer_save' => wp_create_nonce( 'perfdealer_dealer_save' ),
+		);
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => 'Acme',
+			)
+		);
+		$this->assertSame( 'lookup', $this->meta( $id, 'geo' ) );
+		$this->submit( $id, $this->fields( 'lat', '43.7', 'lng', '-79.4' ) );
+		$this->assertSame( 'manual', $this->meta( $id, 'geo' ) );
+	}
+
+	public function test_meta_box_renders_find_on_map() {
+		ob_start();
+		DealerEditor::render( get_post( $this->dealer() ) );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '>Find on map</button>', $html );
+		$this->assertStringContainsString( 'name="perfdealer_geo_source"', $html );
+		$this->assertStringContainsString( 'role="status"', $html );
+	}
+
 	public function test_same_coordinates_leave_geo_unchanged() {
 		$id = $this->located( 'lookup' );
 		$this->submit( $id, $this->fields( 'lat', '45.4', 'lng', '-75.7' ) );

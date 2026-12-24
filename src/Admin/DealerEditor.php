@@ -35,6 +35,18 @@ final class DealerEditor {
 		add_action( 'pre_get_posts', array( self::class, 'filter_unlocated' ) );
 		add_filter( 'manage_perfdealer_posts_columns', array( self::class, 'columns' ) );
 		add_action( 'manage_perfdealer_posts_custom_column', array( self::class, 'column' ), 10, 2 );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+	}
+
+	/**
+	 * The "Find on map" script, on dealer edit screens only.
+	 */
+	public static function enqueue(): void {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || 'post' !== $screen->base || DealerType::POST_TYPE !== $screen->post_type ) {
+			return;
+		}
+		wp_enqueue_script( 'perfdealer-dealer-editor', plugins_url( 'assets/dealer-editor.js', PERFDEALER_FILE ), array( 'wp-api-fetch' ), PERFDEALER_VERSION, true );
 	}
 
 	/**
@@ -88,11 +100,23 @@ final class DealerEditor {
 		self::heading( __( 'Location', 'performant-dealer-locator' ) );
 		self::row( $post, 'lat', $fields['lat'] );
 		self::row( $post, 'lng', $fields['lng'] );
+		self::find_row();
 		self::heading( __( 'Private (never shown on the site)', 'performant-dealer-locator' ) );
 		foreach ( array( 'private_email', 'private_notes', 'key' ) as $name ) {
 			self::row( $post, $name, $fields[ $name ] );
 		}
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * The "Find on map" button, its status line and the hidden source field.
+	 */
+	private static function find_row(): void {
+		echo '<tr><th scope="row"></th><td>';
+		echo '<button type="button" class="button" id="perfdealer-find-on-map">' . esc_html__( 'Find on map', 'performant-dealer-locator' ) . '</button>';
+		echo '<input type="hidden" id="perfdealer_geo_source" name="perfdealer_geo_source" value="">';
+		echo '<p id="perfdealer-find-status" role="status"></p>';
+		echo '</td></tr>';
 	}
 
 	/**
@@ -159,7 +183,8 @@ final class DealerEditor {
 		$input  = array_intersect_key( $posted, self::fields() );
 		$result = DealerType::validate( $input, $post_id );
 
-		$geo = self::next_geo( $post_id, $result['clean'], self::coordinates_posted( $input ) );
+		$source = isset( $_POST['perfdealer_geo_source'] ) ? sanitize_key( wp_unslash( $_POST['perfdealer_geo_source'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified above.
+		$geo    = self::next_geo( $post_id, $result['clean'], self::coordinates_posted( $input ), 'lookup' === $source );
 		foreach ( $result['clean'] as $name => $value ) {
 			if ( '' === $value ) {
 				delete_post_meta( $post_id, '_perfdealer_' . $name );
@@ -193,8 +218,9 @@ final class DealerEditor {
 	 * @param int                 $post_id Dealer.
 	 * @param array<string,mixed> $clean   Accepted fields.
 	 * @param bool                $posted  Whether coordinates were posted.
+	 * @param bool                $found   Whether "Find on map" filled them in.
 	 */
-	private static function next_geo( int $post_id, array $clean, bool $posted ): string {
+	private static function next_geo( int $post_id, array $clean, bool $posted, bool $found = false ): string {
 		$geo = metadata_exists( 'post', $post_id, '_perfdealer_geo' ) ? (string) get_post_meta( $post_id, '_perfdealer_geo', true ) : 'none';
 		if ( $posted && isset( $clean['lat'], $clean['lng'] ) ) {
 			// The form always posts empty coordinates, so empty only means "cleared" when some were stored.
@@ -202,7 +228,7 @@ final class DealerEditor {
 				return 'none';
 			}
 			if ( '' !== $clean['lat'] && '' !== $clean['lng'] && ! self::same_point( $post_id, (float) $clean['lat'], (float) $clean['lng'] ) ) {
-				return 'manual';
+				return $found ? 'lookup' : 'manual';
 			}
 		}
 		if ( 'failed' === $geo ) {

@@ -38,6 +38,10 @@ final class Status {
 			return self::make( 'red', sprintf( __( "The plugin's table could not be created: %s", 'performant-dealer-locator' ), $error ) );
 		}
 
+		if ( Dataset::state( 'geocoder_blocked' ) ) {
+			return self::make( 'red', __( "The map service refused this site's requests. Check its usage policy, or set your own geocoder address.", 'performant-dealer-locator' ) );
+		}
+
 		$build = Dataset::state( 'last_build' );
 		$build = is_array( $build ) ? $build : array();
 		if ( 'failed' === ( $build['result'] ?? '' ) ) {

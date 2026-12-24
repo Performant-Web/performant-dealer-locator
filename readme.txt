@@ -35,6 +35,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: "Find on map" in the dealer editor looks the address up once with the geocoder (at most one call every 1.5 seconds) and fills in the coordinates; the status header says when the map service refuses the site.
 * New: CSV import runs in batches (matching by key, then name and postcode), with a dry run first.
 * New: CSV export in batches, with every dealer and private field, guarded against formulas, downloaded through an administrator-only route.
 * New: a daily clean-up deletes import and export files older than 24 hours and geocode cache rows older than 90 days.
