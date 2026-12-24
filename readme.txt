@@ -37,6 +37,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: the map: "Show map" loads Leaflet from this site and draws tiles from the tile address with a numbered marker for each located result, popups with Directions, and a "Show on map" button on each located entry. Nothing loads before the visitor asks, unless "Show the map with the page" is on.
 * New: an event log (kept 30 days, at most 1,000 lines, no dealer details) records each import's summary and a job that stopped on errors; the newest lines are in Copy diagnostics. It is kept with "Keep data", like the dealers.
 * New: WP-CLI: `wp performant-dealers geocode [--limit=<n>]` looks up missing locations (1 to 100 dealers, default 100, one call every 1.5 seconds), rebuilds the public data and prints found / not found counts; exit 1 when the map service refuses or doesn't answer, 2 for a bad `--limit`.
 * New: WP-CLI: `wp performant-dealers import <file> [--dry-run] [--delete-missing]`, `export <file>`, `list [--missing-location] [--format=table|json|csv]` and `rebuild`, with exit codes 0, 1 and 2.

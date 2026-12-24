@@ -166,4 +166,22 @@ class LocatorTest extends WP_UnitTestCase {
 		\Performant\DealerLocator\Core\Settings::save( array( 'address_search' => true ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 		$this->assertTrue( $read( Locator::render( array() ) )['addressSearch'] );
 	}
+
+	public function test_config_carries_the_map_settings_and_labels(): void {
+		Dataset::store( array( $this->dealer( 'A' ) ) );
+		$html = $this->render();
+		$this->assertSame( 1, preg_match( '/data-perfdealer="([^"]*)"/', $html, $m ) );
+		$config = json_decode( html_entity_decode( $m[1] ), true );
+		$this->assertStringContainsString( 'assets/vendor/leaflet/leaflet.js', $config['map']['leafletJs'] );
+		$this->assertStringContainsString( 'assets/vendor/leaflet/leaflet.css', $config['map']['leafletCss'] );
+		$this->assertStringContainsString( 'assets/map.js', $config['map']['mapJs'] );
+		$this->assertStringContainsString( 'ver=' . PERFDEALER_VERSION, $config['map']['mapJs'] );
+		$this->assertSame( \Performant\DealerLocator\Core\Settings::get( 'tile_url' ), $config['tileUrl'] );
+		$this->assertSame( \Performant\DealerLocator\Core\Settings::get( 'tile_attribution' ), $config['tileAttribution'] );
+		$this->assertSame( \Performant\DealerLocator\Core\Settings::get( 'tile_attribution_url' ), $config['tileAttributionUrl'] );
+		foreach ( array( 'map', 'showOnMap', 'mapError' ) as $key ) {
+			$this->assertNotSame( '', $config['labels'][ $key ] );
+		}
+		$this->assertStringContainsString( '<div class="perfdealer-map" hidden></div>', $html );
+	}
 }

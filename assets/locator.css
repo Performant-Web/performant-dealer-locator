@@ -62,3 +62,25 @@
 	padding-block: var(--perfdealer-gap);
 	border-block-start: 1px solid var(--perfdealer-border);
 }
+.perfdealer-map {
+	block-size: var(--perfdealer-map-height, 24rem);
+	margin-block-start: var(--perfdealer-gap);
+}
+.perfdealer-map[hidden] {
+	display: none;
+}
+.perfdealer-marker span {
+	display: block;
+	inline-size: 28px;
+	block-size: 28px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+	background: #1d4ed8;
+	color: #fff;
+	font: 600 13px/24px sans-serif;
+	text-align: center;
+}
+.perfdealer-list li.is-current {
+	border-inline-start: 4px solid var(--perfdealer-accent);
+	padding-inline-start: var(--perfdealer-gap);
+}

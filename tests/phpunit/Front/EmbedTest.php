@@ -101,4 +101,15 @@ class EmbedTest extends WP_UnitTestCase {
 		$source = (string) file_get_contents( PERFDEALER_DIR . '/assets/locator.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$this->assertLessThanOrEqual( 12 * 1024, strlen( (string) gzencode( $source, 9 ) ) );
 	}
+
+	public function test_map_script_is_small_and_nothing_of_the_map_is_enqueued(): void {
+		$this->store( array() );
+		do_shortcode( '[performant_dealer_locator]' );
+		foreach ( array( 'leaflet', 'perfdealer-leaflet', 'perfdealer-map' ) as $handle ) {
+			$this->assertFalse( wp_script_is( $handle, 'enqueued' ) );
+			$this->assertFalse( wp_style_is( $handle, 'enqueued' ) );
+		}
+		$source = (string) file_get_contents( PERFDEALER_DIR . '/assets/map.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertLessThanOrEqual( 6 * 1024, strlen( (string) gzencode( $source, 9 ) ) );
+	}
 }

@@ -6,6 +6,7 @@
 const EARTH_KM = 6371.0088;
 const KM_PER_MILE = 1.609344;
 const NEAREST = 3;
+const MAP_START = 500;
 
 function normalize( text ) {
 	return String( text === undefined || text === null ? '' : text )
@@ -200,6 +201,54 @@ function formatDistance( value, unit, lang ) {
 	return number.format( rounded ) + ' ' + unit;
 }
 
+function directionsUrl( template, d ) {
+	return String( template )
+		.replace( '{lat}', d.lat )
+		.replace( '{lng}', d.lng );
+}
+
+function placeLine( d ) {
+	return [ d.city, d.region, d.postcode ].filter( Boolean ).join( ' ' );
+}
+
+// What map.js draws for one located dealer; `number` is null before a search.
+function mapEntry( d, number, context ) {
+	const country = d.country
+		? ( context.countries || {} )[ d.country ] || d.country
+		: '';
+	return {
+		id: d.id,
+		lat: d.lat,
+		lng: d.lng,
+		number,
+		name: d.name,
+		lines: [ d.address1, d.address2, placeLine( d ), country ].filter(
+			Boolean
+		),
+		directions: directionsUrl( context.directions, d ),
+	};
+}
+
+// The shown results: located dealers only, numbered by their place in the list.
+function mapDealers( items, context ) {
+	const out = [];
+	items.forEach( ( item, i ) => {
+		if ( isLocated( item.dealer ) ) {
+			out.push( mapEntry( item.dealer, i + 1, context ) );
+		}
+	} );
+	return out;
+}
+
+// Before a search: the first 500 located dealers by name, unnumbered.
+function startDealers( dealers, context, lang ) {
+	return ( dealers || [] )
+		.filter( isLocated )
+		.sort( byName( lang ) )
+		.slice( 0, MAP_START )
+		.map( ( d ) => mapEntry( d, null, context ) );
+}
+
 /* ---- The page ---- */
 
 let dataPromise = null;
@@ -243,10 +292,8 @@ function safeUrl( url ) {
 function renderDealer( item, config, data ) {
 	const d = item.dealer;
 	const lang = document.documentElement.lang;
-	const li = el( 'li' );
-	const place = [ d.city, d.region, d.postcode ]
-		.filter( Boolean )
-		.join( ' ' );
+	const li = el( 'li', '', { 'data-id': d.id } );
+	const place = placeLine( d );
 	const lines = [
 		[ el( 'strong', d.name ) ],
 		d.address1 && [ document.createTextNode( d.address1 ) ],
@@ -271,9 +318,7 @@ function renderDealer( item, config, data ) {
 		d.hours && [ document.createTextNode( d.hours ) ],
 		isLocated( d ) && [
 			link(
-				String( config.directions )
-					.replace( '{lat}', d.lat )
-					.replace( '{lng}', d.lng ),
+				directionsUrl( config.directions, d ),
 				config.labels.directions
 			),
 		],
@@ -285,6 +330,37 @@ function renderDealer( item, config, data ) {
 		nodes.forEach( ( node ) => li.appendChild( node ) );
 	} );
 	return li;
+}
+
+let mapPromise = null;
+
+function loadScript( src ) {
+	return new Promise( ( resolve, reject ) => {
+		const script = document.createElement( 'script' );
+		// Only an http(s) address from the page's own config is ever loaded as a script.
+		script.src = safeUrl( src );
+		script.onload = resolve;
+		script.onerror = reject;
+		document.head.appendChild( script );
+	} );
+}
+
+// Leaflet and map.js, once per page for every locator, only when asked for.
+function loadMap( urls ) {
+	if ( ! mapPromise ) {
+		const css = el( 'link', '', {
+			rel: 'stylesheet',
+			href: urls.leafletCss,
+		} );
+		document.head.appendChild( css );
+		mapPromise = loadScript( urls.leafletJs )
+			.then( () => loadScript( urls.mapJs ) )
+			.catch( ( error ) => {
+				mapPromise = null;
+				throw error;
+			} );
+	}
+	return mapPromise;
 }
 
 function init( root ) {
@@ -309,8 +385,106 @@ function init( root ) {
 	const labels = config.labels;
 	form.hidden = false;
 	const mapButton = form.querySelector( '[data-action="map"]' );
-	if ( mapButton ) {
+	const area = root.querySelector( '.perfdealer-map' );
+	const context = { directions: config.directions };
+	let mapStarted = false;
+	let mapReady = false;
+	let latest = null;
+	let current = null;
+	if ( mapButton && ( ! area || config.showMap === 'page' ) ) {
 		mapButton.hidden = true;
+	}
+
+	function publish( dealers ) {
+		latest = dealers;
+		if ( mapReady ) {
+			root.dispatchEvent(
+				new CustomEvent( 'perfdealer:results', {
+					detail: {
+						dealers,
+						directionsLabel: labels.directions,
+					},
+				} )
+			);
+		}
+	}
+
+	function addShowButtons() {
+		root.querySelectorAll( '.perfdealer-results li[data-id]' ).forEach(
+			( li ) => {
+				const id = li.getAttribute( 'data-id' );
+				const known =
+					latest && latest.some( ( d ) => String( d.id ) === id );
+				if ( ! known || li.querySelector( '.perfdealer-show' ) ) {
+					return;
+				}
+				const button = el( 'button', labels.showOnMap, {
+					type: 'button',
+					class: 'perfdealer-show',
+				} );
+				button.addEventListener( 'click', () =>
+					root.dispatchEvent(
+						new CustomEvent( 'perfdealer:show', { detail: { id } } )
+					)
+				);
+				li.appendChild( el( 'br' ) );
+				li.appendChild( button );
+			}
+		);
+	}
+
+	function mapFailed() {
+		mapReady = false;
+		area.replaceChildren( el( 'p', labels.mapError ) );
+	}
+
+	// Draw the map: fetch the data first, so a map before any search holds the first dealers.
+	function showMap() {
+		if ( mapStarted || ! area ) {
+			return;
+		}
+		mapStarted = true;
+		area.hidden = false;
+		area.setAttribute( 'role', 'region' );
+		area.setAttribute( 'aria-label', labels.map );
+		if ( mapButton ) {
+			mapButton.hidden = true;
+		}
+		Promise.all( [
+			loadMap( config.map ),
+			loadData( config.endpoint ).catch( () => null ),
+		] )
+			.then( ( [ , data ] ) => {
+				window.perfdealerMap( root, area );
+				root.addEventListener( 'perfdealer:maperror', mapFailed );
+				root.addEventListener( 'perfdealer:current', ( event ) => {
+					if ( current ) {
+						current.classList.remove( 'is-current' );
+						current.removeAttribute( 'aria-current' );
+					}
+					current = root.querySelector(
+						'.perfdealer-results li[data-id="' +
+							event.detail.id +
+							'"]'
+					);
+					if ( current ) {
+						current.classList.add( 'is-current' );
+						current.setAttribute( 'aria-current', 'true' );
+					}
+				} );
+				mapReady = true;
+				context.countries = data && data.countries;
+				publish(
+					latest ||
+						startDealers(
+							data && data.dealers,
+							context,
+							document.documentElement.lang
+						)
+				);
+				addShowButtons();
+			} )
+			.catch( mapFailed );
 	}
 
 	function radiusValue() {
@@ -378,6 +552,9 @@ function init( root ) {
 			);
 		}
 		show( ...nodes );
+		context.countries = data.countries;
+		publish( mapDealers( shown, context ) );
+		addShowButtons();
 	}
 
 	function position() {
@@ -451,6 +628,22 @@ function init( root ) {
 		event.preventDefault();
 		run( 'search' );
 	} );
+	if ( mapButton ) {
+		mapButton.addEventListener( 'click', showMap );
+	}
+	if ( area && config.showMap === 'page' ) {
+		if ( ! window.IntersectionObserver ) {
+			showMap();
+		} else {
+			const watcher = new window.IntersectionObserver( ( entries ) => {
+				if ( entries.some( ( entry ) => entry.isIntersecting ) ) {
+					watcher.disconnect();
+					showMap();
+				}
+			} );
+			watcher.observe( root );
+		}
+	}
 	form.querySelector( '[data-action="locate"]' ).addEventListener(
 		'click',
 		() => run( 'locate' )
@@ -473,5 +666,7 @@ if ( typeof module !== 'undefined' ) {
 		search,
 		wantsGeocode,
 		formatDistance,
+		mapDealers,
+		startDealers,
 	};
 }
