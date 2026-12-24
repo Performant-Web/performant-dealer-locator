@@ -19,6 +19,7 @@ final class Locator {
 
 	private const MAX_LIST = 100;
 	private const STYLE    = 'perfdealer-locator';
+	private const SCRIPT   = 'perfdealer-locator';
 
 	/**
 	 * Locators printed so far in this request.
@@ -94,6 +95,7 @@ final class Locator {
 			'categories'    => $limit,
 			'showMap'       => (string) ( $atts['show_map'] ?? 'button' ),
 			'addressSearch' => (bool) Settings::get( 'address_search' ),
+			'directions'    => self::directions(),
 			'labels'        => $labels,
 		);
 
@@ -102,6 +104,23 @@ final class Locator {
 		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
 		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ) ) . '</noscript>';
 		return $html . '</div>';
+	}
+
+	/**
+	 * The Directions address with {lat} and {lng}, which the script fills in per dealer.
+	 */
+	private static function directions(): string {
+		$placeholders = array(
+			'lat' => '{lat}',
+			'lng' => '{lng}',
+		);
+		/**
+		 * Filters the Directions address.
+		 *
+		 * @param string               $url    The address.
+		 * @param array<string,string> $dealer The placeholders the script replaces.
+		 */
+		return (string) apply_filters( 'perfdealer_directions_url', 'https://www.openstreetmap.org/directions?to={lat},{lng}', $placeholders );
 	}
 
 	/**
@@ -203,12 +222,25 @@ final class Locator {
 	}
 
 	/**
-	 * Load the stylesheet, registered once per request; only a render gets here.
+	 * Load the stylesheet and the script, registered once per request; only a render gets here.
 	 */
 	private static function enqueue(): void {
 		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
 			wp_register_style( self::STYLE, plugins_url( 'assets/locator.css', PERFDEALER_FILE ), array(), PERFDEALER_VERSION );
 		}
 		wp_enqueue_style( self::STYLE );
+		if ( ! wp_script_is( self::SCRIPT, 'registered' ) ) {
+			wp_register_script(
+				self::SCRIPT,
+				plugins_url( 'assets/locator.js', PERFDEALER_FILE ) ? plugins_url( 'assets/locator.js', PERFDEALER_FILE ) : false,
+				array(),
+				PERFDEALER_VERSION,
+				array(
+					'in_footer' => true,
+					'strategy'  => 'defer',
+				)
+			);
+		}
+		wp_enqueue_script( self::SCRIPT );
 	}
 }

@@ -137,4 +137,19 @@ class LocatorTest extends WP_UnitTestCase {
 		remove_filter( 'query', $log );
 		$this->assertLessThanOrEqual( 1, count( $seen ), implode( "\n", $seen ) );
 	}
+
+	public function test_directions_address_is_in_the_config_and_filterable(): void {
+		Dataset::store( array( $this->dealer( 'B', array( 'lat' => 1, 'lng' => 2 ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$read   = static function ( string $html ): array {
+			preg_match( '/data-perfdealer="([^"]*)"/', $html, $m );
+			return (array) json_decode( html_entity_decode( $m[1] ), true );
+		};
+		$config = $read( Locator::render( array() ) );
+		$this->assertStringContainsString( '{lat}', $config['directions'] );
+		$this->assertStringContainsString( '{lng}', $config['directions'] );
+
+		add_filter( 'perfdealer_directions_url', static fn() => 'https://example.com/to/{lat}/{lng}' );
+		$config = $read( Locator::render( array() ) );
+		$this->assertSame( 'https://example.com/to/{lat}/{lng}', $config['directions'] );
+	}
 }

@@ -186,7 +186,7 @@ check_phpstan() { # check_phpstan [FILE...]
 check_eslint() {
 	local what="$*" errors warnings first
 	[ $# -eq 1 ] || what="$# files"
-	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/js/*.js')" ]; then
+	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/js/*.js' 'assets/locator.js')" ]; then
 		skip ESLint "no JavaScript yet"
 		return 0
 	fi
@@ -203,6 +203,24 @@ check_eslint() {
 		first="$(awk '/^[^ ]/ { file = $0 } /^ +[0-9]+:[0-9]+ +error / { sub(/^ +/, ""); gsub(/  +/, " "); print file ":" $0; exit }' "$LOGS/eslint.log")"
 		first="${first:0:110}"
 		report FAIL ESLint "$what, $errors error(s), $warnings warning(s); first: ${first:-$(tail -n1 "$LOGS/eslint.log")}" "$SECS"
+	fi
+}
+
+# check_jest: the Jest tests in tests/js/ (wp-scripts test-unit-js), when there are any.
+check_jest() {
+	if [ -z "$(git ls-files -co --exclude-standard -- 'tests/js/*.test.js')" ]; then
+		skip Jest "no JavaScript tests yet"
+		return 0
+	fi
+	if ! in_stack 'test -x node_modules/.bin/wp-scripts' >/dev/null 2>&1; then
+		skip Jest "wp-scripts isn't in this image yet"
+		return 0
+	fi
+	step jest jest.log "node_modules/.bin/wp-scripts test-unit-js --testMatch '**/tests/js/**/*.test.js'"
+	if [ "$STATUS" = 0 ]; then
+		report PASS Jest "$(grep -E '^Tests:' "$LOGS/jest.log" | tail -n1)" "$SECS"
+	else
+		report FAIL Jest "$(grep -m1 -E '●' "$LOGS/jest.log" || tail -n1 "$LOGS/jest.log")" "$SECS"
 	fi
 }
 
@@ -413,7 +431,8 @@ main() {
 	elif [ "$MODE" = full ] || [ "$MODE" = gate ]; then
 		check_phpcs
 		check_phpstan
-		check_eslint assets/js/
+		check_eslint assets/locator.js
+		check_jest
 		check_phpunit "PHPUnit" phpunit.log ""
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
 		check_budget
@@ -430,8 +449,9 @@ main() {
 
 		if [ ${#lintable[@]} -gt 0 ]; then check_phpcs "${lintable[@]}"; else skip PHPCS "no changed PHP files"; fi
 		if [ ${#analysable[@]} -gt 0 ]; then check_phpstan "${analysable[@]}"; else skip PHPStan "no changed files in its paths"; fi
-		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/js/.*\.js$' || true)
+		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/(js/.*|locator)\.js$' || true)
 		if [ ${#js[@]} -gt 0 ]; then check_eslint "${js[@]}"; else skip ESLint "no changed JS files"; fi
+		if printf '%s\n' "${changed[@]}" | grep -qE '^(assets|tests/js)/'; then check_jest; else skip Jest "no changed JS files"; fi
 
 		if [ ${#php[@]} -eq 0 ]; then
 			skip PHPUnit "no changed PHP files"
