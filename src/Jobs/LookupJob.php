@@ -193,11 +193,21 @@ final class LookupJob {
 	 */
 	public static function waiting_count(): int {
 		global $wpdb;
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) ' . self::waiting_sql( 0 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Prepared in waiting_sql().
+		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->posts} p
+				LEFT JOIN {$wpdb->postmeta} g ON g.post_id = p.ID AND g.meta_key = '_perfdealer_geo'
+				LEFT JOIN {$wpdb->postmeta} a ON a.post_id = p.ID AND a.meta_key = '_perfdealer_lat' AND a.meta_value <> ''
+				LEFT JOIN {$wpdb->postmeta} b ON b.post_id = p.ID AND b.meta_key = '_perfdealer_lng' AND b.meta_value <> ''
+				WHERE p.post_type = %s AND p.post_status = 'publish'
+				AND ( g.meta_id IS NULL OR g.meta_value IN ( 'none', '' ) ) AND ( a.meta_id IS NULL OR b.meta_id IS NULL )",
+				DealerType::POST_TYPE
+			)
+		);
 	}
 
 	/**
-	 * The waiting dealers' ids after an id, by id ascending.
+	 * The waiting dealers' ids after an id, by id ascending (the same dealers as waiting_count()).
 	 *
 	 * @param int $limit Most to return.
 	 * @param int $after Only ids above this.
@@ -205,27 +215,20 @@ final class LookupJob {
 	 */
 	public static function waiting_ids( int $limit, int $after = 0 ): array {
 		global $wpdb;
-		$sql = 'SELECT p.ID ' . self::waiting_sql( $after ) . $wpdb->prepare( ' ORDER BY p.ID ASC LIMIT %d', $limit );
-		return array_map( 'intval', (array) $wpdb->get_col( $sql ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
-	}
-
-	/**
-	 * FROM and WHERE for the waiting dealers.
-	 *
-	 * @param int $after Only ids above this.
-	 */
-	private static function waiting_sql( int $after ): string {
-		global $wpdb;
-		return $wpdb->prepare(
-			"FROM {$wpdb->posts} p
-			LEFT JOIN {$wpdb->postmeta} g ON g.post_id = p.ID AND g.meta_key = '_perfdealer_geo'
-			LEFT JOIN {$wpdb->postmeta} a ON a.post_id = p.ID AND a.meta_key = '_perfdealer_lat' AND a.meta_value <> ''
-			LEFT JOIN {$wpdb->postmeta} b ON b.post_id = p.ID AND b.meta_key = '_perfdealer_lng' AND b.meta_value <> ''
-			WHERE p.post_type = %s AND p.post_status = 'publish' AND p.ID > %d
-			AND ( g.meta_id IS NULL OR g.meta_value = 'none' OR g.meta_value = '' )
-			AND ( a.meta_id IS NULL OR b.meta_id IS NULL )",
-			DealerType::POST_TYPE,
-			$after
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT p.ID FROM {$wpdb->posts} p
+				LEFT JOIN {$wpdb->postmeta} g ON g.post_id = p.ID AND g.meta_key = '_perfdealer_geo'
+				LEFT JOIN {$wpdb->postmeta} a ON a.post_id = p.ID AND a.meta_key = '_perfdealer_lat' AND a.meta_value <> ''
+				LEFT JOIN {$wpdb->postmeta} b ON b.post_id = p.ID AND b.meta_key = '_perfdealer_lng' AND b.meta_value <> ''
+				WHERE p.post_type = %s AND p.post_status = 'publish' AND p.ID > %d
+				AND ( g.meta_id IS NULL OR g.meta_value IN ( 'none', '' ) ) AND ( a.meta_id IS NULL OR b.meta_id IS NULL )
+				ORDER BY p.ID ASC LIMIT %d",
+				DealerType::POST_TYPE,
+				$after,
+				$limit
+			)
 		);
+		return array_map( 'intval', (array) $ids );
 	}
 }
