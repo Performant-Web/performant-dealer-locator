@@ -138,6 +138,22 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'notice inline"', Status::render() );
 	}
 
+	public function test_render_has_the_colour_class_and_role_status() {
+		$this->assertStringContainsString( '<div class="notice inline" role="status">', Status::render() );
+		$this->dealer();
+		$this->assertStringContainsString( '<div class="notice notice-success inline" role="status">', Status::render() );
+		Dataset::set_state(
+			'last_build',
+			array(
+				'result' => 'failed',
+				'error'  => 'x',
+			)
+		);
+		$this->assertStringContainsString( '<div class="notice notice-warning inline" role="status">', Status::render() );
+		Dataset::set_state( 'table_error', 'Boom' );
+		$this->assertStringContainsString( '<div class="notice notice-error inline" role="status">', Status::render() );
+	}
+
 	public function test_precedence() {
 		$this->dealer( false );
 		Dataset::set_state(

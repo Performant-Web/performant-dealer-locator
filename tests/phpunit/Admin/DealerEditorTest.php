@@ -8,6 +8,8 @@
 namespace Performant\DealerLocator\Tests\Admin;
 
 use Performant\DealerLocator\Admin\DealerEditor;
+use Performant\DealerLocator\Admin\DealerEditorLocation;
+use WP_Query;
 use WP_UnitTestCase;
 
 /**
@@ -270,5 +272,61 @@ class DealerEditorTest extends WP_UnitTestCase {
 		wp_untrash_post( $trashed );
 		$this->assertSame( 'trash', get_post_status( $trashed ) );
 		$this->assertStringContainsString( '2 dealers is the limit', implode( ' ', $this->errors() ) );
+	}
+
+	/**
+	 * Run the dealer list query the way edit.php does, so the real pre_get_posts hook from init() runs.
+	 *
+	 * @param string $value The perfdealer_location value in the URL, or '' for none.
+	 * @return int[]
+	 */
+	private function list_ids( string $value ): array {
+		global $pagenow, $wp_the_query; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$previous = array( $pagenow, $wp_the_query );
+		$_GET     = '' === $value ? array() : array( 'perfdealer_location' => $value );
+		$pagenow  = 'edit.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		set_current_screen( 'edit-perfdealer' );
+		$wp_the_query = new WP_Query(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wp_the_query->query(
+			array(
+				'post_type'      => 'perfdealer',
+				'fields'         => 'ids',
+				'posts_per_page' => -1,
+			)
+		);
+		$ids = $wp_the_query->posts;
+
+		$_GET = array();
+
+		list( $pagenow, $wp_the_query ) = $previous; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		return $ids;
+	}
+
+	public function test_missing_filter_lists_only_unlocated_through_the_hook() {
+		$this->assertNotFalse( has_action( 'pre_get_posts', array( DealerEditorLocation::class, 'filter_unlocated' ) ) );
+		$this->dealer(
+			'publish',
+			array(
+				'_perfdealer_lat' => 1,
+				'_perfdealer_lng' => 2,
+			)
+		);
+		$no_lat = $this->dealer( 'publish', array( '_perfdealer_lng' => 2 ) );
+		$none   = $this->dealer();
+		$this->assertEqualsCanonicalizing( array( $no_lat, $none ), $this->list_ids( 'missing' ) );
+	}
+
+	public function test_other_values_and_users_without_the_capability_list_every_dealer() {
+		$none = $this->dealer();
+		$lat  = $this->dealer(
+			'publish',
+			array(
+				'_perfdealer_lat' => 1,
+				'_perfdealer_lng' => 2,
+			)
+		);
+		$this->assertEqualsCanonicalizing( array( $none, $lat ), $this->list_ids( 'foo' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertEqualsCanonicalizing( array( $none, $lat ), $this->list_ids( 'missing' ) );
 	}
 }
