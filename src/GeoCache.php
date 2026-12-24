@@ -18,6 +18,7 @@ use Performant\DealerLocator\Core\Settings;
 final class GeoCache {
 
 	public const MAX_AGE_DAYS = 90;
+	public const MAX_ROWS     = 10000;
 
 	/**
 	 * The cached answer for a normalised query under the current countries setting, or null.
@@ -67,7 +68,24 @@ final class GeoCache {
 			),
 			array( '%s', '%s', '%d', '%f', '%f', '%s' )
 		);
+		self::trim();
 		$wpdb->suppress_errors( $quiet );
+	}
+
+	/**
+	 * Keep the table at MAX_ROWS (SPEC §11): drop the oldest rows, by date then id. Runs on every write, since
+	 * one visitor search can add 30 rows a minute and a daily cleanup would let the table pass the cap.
+	 * The row just written has today's date and the highest id, so it is never the one dropped.
+	 */
+	private static function trim(): void {
+		global $wpdb;
+		$excess = self::count() - self::MAX_ROWS;
+		if ( $excess <= 0 ) {
+			return;
+		}
+		$table = Lifecycle::table_name();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} ORDER BY created ASC, id ASC LIMIT %d", $excess ) );
 	}
 
 	/**

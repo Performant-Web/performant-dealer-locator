@@ -104,4 +104,74 @@ class GeoCacheTest extends WP_UnitTestCase {
 		$this->assertTrue( $response->get_data()['found'] );
 		delete_option( 'dllab_geocoder_calls' );
 	}
+
+	public function test_a_full_cache_drops_its_oldest_row_when_a_new_query_is_kept(): void {
+		$this->seed( GeoCache::MAX_ROWS );
+		$this->assertTrue( $this->row_exists( 'seed 29' ) );
+
+		GeoCache::put( 'new query', true, 1.0, 2.0 );
+
+		$this->assertSame( GeoCache::MAX_ROWS, GeoCache::count() );
+		$this->assertFalse( $this->row_exists( 'seed 29' ) );
+		$this->assertNotNull( GeoCache::get( 'new query' ) );
+	}
+
+	public function test_a_cache_under_the_cap_drops_nothing(): void {
+		$this->seed( GeoCache::MAX_ROWS - 1 );
+
+		GeoCache::put( 'new query', true, 1.0, 2.0 );
+
+		$this->assertSame( GeoCache::MAX_ROWS, GeoCache::count() );
+		$this->assertTrue( $this->row_exists( 'seed 29' ) );
+	}
+
+	public function test_replacing_a_query_at_the_cap_drops_nothing(): void {
+		$this->seed( GeoCache::MAX_ROWS );
+
+		GeoCache::put( 'seed 5', true, 1.0, 2.0 );
+
+		$this->assertSame( GeoCache::MAX_ROWS, GeoCache::count() );
+		$this->assertTrue( $this->row_exists( 'seed 29' ) );
+	}
+
+	public function test_put_without_the_table_keeps_nothing_and_prints_nothing(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table_name() . '`' ); // phpcs:ignore WordPress.DB
+		ob_start();
+		GeoCache::put( 'toronto', true, 1.0, 2.0 );
+		$output = (string) ob_get_clean();
+		$this->assertSame( '', $output );
+		$this->assertSame( 0, GeoCache::count() );
+	}
+
+	/**
+	 * Fill the cache with $rows distinct queries. Query "seed N" is dated N modulo 30 days ago, so the
+	 * oldest date holds "seed 29" first, with the lowest id.
+	 *
+	 * @param int $rows How many rows to insert.
+	 */
+	private function seed( int $rows ): void {
+		global $wpdb;
+		$table = Lifecycle::table_name();
+		$wpdb->query( 'DELETE FROM `' . $table . '`' ); // phpcs:ignore WordPress.DB
+		for ( $start = 0; $start < $rows; $start += 500 ) {
+			$values = array();
+			$end    = min( $rows, $start + 500 );
+			for ( $i = $start; $i < $end; $i++ ) {
+				$values[] = $wpdb->prepare(
+					'(%s,%s,1,1.000000,2.000000,%s)',
+					GeoCache::hash( "seed $i" ),
+					"seed $i",
+					gmdate( 'Y-m-d', (int) Clock::now() - ( $i % 30 ) * DAY_IN_SECONDS )
+				);
+			}
+			$wpdb->query( "INSERT INTO `{$table}` (query_hash, query, found, lat, lng, created) VALUES " . implode( ',', $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		}
+	}
+
+	private function row_exists( string $query ): bool {
+		global $wpdb;
+		$hash = GeoCache::hash( $query );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . Lifecycle::table_name() . '` WHERE query_hash = %s', $hash ) ) > 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+	}
 }
