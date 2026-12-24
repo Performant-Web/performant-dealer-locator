@@ -59,18 +59,26 @@ test.describe( 'Locator on a page', () => {
 		expect( html ).not.toContain( 'locator.css' );
 	} );
 
-	test( 'the server prints the dealer list for visitors without JavaScript', async ( { browser, request } ) => {
+	test( 'the server prints the dealer list in the markup', async ( { request } ) => {
 		const html = await ( await request.get( pages.shortcode ) ).text();
 		const noscript = html.slice( html.indexOf( '<noscript>', html.indexOf( 'perfdealer-locator' ) ) );
 		expect( noscript ).toContain( 'perfdealer-list' );
 		expect( noscript.split( '<li>' ).length - 1 ).toBeGreaterThan( 0 );
 		expect( noscript.split( '<li>' ).length - 1 ).toBeLessThanOrEqual( 100 );
+	} );
 
-		// The form is hidden until the script reveals it, so look with JavaScript off.
-		const context = await browser.newContext( { javaScriptEnabled: false } );
-		const page = await context.newPage();
-		await page.goto( pages.shortcode );
-		await expect( page.locator( '.perfdealer-locator form' ) ).toBeHidden();
-		await context.close();
+	test.describe( 'with JavaScript disabled', () => {
+		test.use( { javaScriptEnabled: false } );
+
+		test( 'a visitor without JavaScript sees the list and no form', async ( { page } ) => {
+			// The assertions below wait for what they need; do not wait for every subresource.
+			await page.goto( pages.shortcode, { waitUntil: 'domcontentloaded' } );
+			await expect( page.locator( '.perfdealer-list li' ).first() ).toBeVisible();
+			const count = await page.locator( '.perfdealer-list li' ).count();
+			expect( count ).toBeGreaterThanOrEqual( 1 );
+			expect( count ).toBeLessThanOrEqual( 100 );
+			// The form is hidden until the script reveals it; without JavaScript it stays hidden.
+			await expect( page.locator( '.perfdealer-locator form' ) ).toBeHidden();
+		} );
 	} );
 } );

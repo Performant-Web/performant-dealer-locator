@@ -102,6 +102,39 @@ class LocatorTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Create the 12 lab-fixture dealers, then store their public records as the data build does.
+	 */
+	private function seed_lab_fixture(): void {
+		$args = array( 'small' ); // phpcs:ignore VariableAnalysis -- read by the fixture script.
+		require dirname( __DIR__, 2 ) . '/fixtures/dealers/dealers.php';
+		$posts = get_posts(
+			array(
+				'post_type'      => 'perfdealer',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+			)
+		);
+		Dataset::store( array_map( static fn( $post ) => Dataset::dealer( $post ), $posts ) );
+	}
+
+	public function test_lab_fixture_prints_no_private_field_for_any_dealer(): void {
+		$this->seed_lab_fixture();
+		$html = $this->render();
+		// Guard against a vacuous pass: every one of the 12 dealers must be in the list.
+		$this->assertSame( 12, substr_count( $html, '<li>' ) );
+		foreach ( dllab_dealer_rows() as $row ) {
+			foreach ( array( 'key', 'private_email', 'private_notes' ) as $field ) {
+				if ( isset( $row[ $field ] ) ) {
+					$this->assertStringNotContainsString( $row[ $field ], $html, $row['name'] . ' ' . $field );
+				}
+			}
+			if ( isset( $row['email'] ) && 0 === (int) ( $row['show_email'] ?? 1 ) ) {
+				$this->assertStringNotContainsString( $row['email'], $html, $row['name'] . ' email with show email off' );
+			}
+		}
+	}
+
 	public function test_no_dealers_shows_only_the_message(): void {
 		$html = $this->render();
 		$this->assertStringContainsString( 'No dealers are listed yet.', $html );
