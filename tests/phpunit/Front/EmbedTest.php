@@ -20,6 +20,8 @@ class EmbedTest extends WP_UnitTestCase {
 		delete_option( Dataset::OPTION );
 		wp_dequeue_style( 'perfdealer-locator' );
 		wp_deregister_style( 'perfdealer-locator' );
+		wp_dequeue_script( 'perfdealer-locator' );
+		wp_deregister_script( 'perfdealer-locator' );
 	}
 
 	/**
@@ -89,5 +91,14 @@ class EmbedTest extends WP_UnitTestCase {
 	public function test_stylesheet_is_small(): void {
 		$css = (string) file_get_contents( PERFDEALER_DIR . '/assets/locator.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$this->assertLessThanOrEqual( 4096, strlen( (string) gzencode( $css, 9 ) ) );
+	}
+
+	public function test_script_is_enqueued_only_after_a_render_and_is_small(): void {
+		$this->assertFalse( wp_script_is( 'perfdealer-locator', 'enqueued' ) );
+		$this->store( array( self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category' ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		do_shortcode( '[performant_dealer_locator]' );
+		$this->assertTrue( wp_script_is( 'perfdealer-locator', 'enqueued' ) );
+		$source = (string) file_get_contents( PERFDEALER_DIR . '/assets/locator.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertLessThanOrEqual( 12 * 1024, strlen( (string) gzencode( $source, 9 ) ) );
 	}
 }

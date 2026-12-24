@@ -1,0 +1,81 @@
+const { test } = require( 'node:test' );
+const assert = require( 'node:assert/strict' );
+const { search, formatDistance } = require( '../../assets/locator.js' );
+
+const dealers = [
+	{ id: 1, name: 'Toronto Front', city: 'Toronto', region: 'ON', postcode: 'M5V 2T6', country: 'CA', lat: 43.6414, lng: -79.3894, categories: [ 1 ] },
+	{ id: 2, name: 'Toronto Danforth', city: 'Toronto', region: 'ON', postcode: 'M4C 1A1', country: 'CA', lat: 43.6905, lng: -79.3171, categories: [ 2 ] },
+	{ id: 3, name: 'Vancouver Gastown', city: 'Vancouver', region: 'BC', postcode: 'V6B 1A1', country: 'CA', lat: 49.2827, lng: -123.1207, categories: [ 1 ] },
+];
+const base = { dealers, countries: { CA: 'Canada' }, radius: 50, unit: 'km' };
+const names = ( r ) => r.items.map( ( i ) => i.dealer.name );
+
+test( 'a postcode prefix is the origin and the nearest come first', () => {
+	const r = search( { ...base, query: 'm5v' } );
+	assert.deepEqual( names( r ), [ 'Toronto Front', 'Toronto Danforth' ] );
+	assert.ok( Math.abs( r.items[ 0 ].distance ) < 0.001 );
+} );
+
+test( 'a city search puts the city first at distance 0', () => {
+	const r = search( { ...base, query: 'Vancouver' } );
+	assert.equal( names( r )[ 0 ], 'Vancouver Gastown' );
+	assert.ok( Math.abs( r.items[ 0 ].distance ) < 0.001 );
+} );
+
+test( 'nothing within the radius gives the three nearest with the flag', () => {
+	const r = search( { ...base, query: '', origin: { lat: 45, lng: -100 }, radius: 10 } );
+	assert.equal( r.fallback, true );
+	assert.equal( r.items.length, 3 );
+} );
+
+test( 'a ticked category narrows before the rules', () => {
+	const r = search( { ...base, query: 'm', categories: [ 1 ] } );
+	assert.ok( ! names( r ).includes( 'Toronto Danforth' ) );
+	const p = search( { ...base, query: 'm4c', categories: [ 1 ] } );
+	// M4C is in category 2 only: with category 1 the postcode rule has no 2-character match.
+	assert.ok( ! names( p ).includes( 'Toronto Danforth' ) );
+} );
+
+test( 'the postcode origin comes from the category dealers only', () => {
+	const r = search( { ...base, query: 'm', categories: [ 1 ], dealers: dealers.concat( { id: 9, name: 'Montreal', city: 'Montreal', postcode: 'H2X 1A1', lat: 45.5, lng: -73.57, categories: [ 2 ] } ) } );
+	assert.ok( ! names( r ).includes( 'Montreal' ) );
+} );
+
+test( 'a located and an unlocated city match: located first with distance', () => {
+	const extra = { id: 4, name: 'Aaa Toronto Office', city: 'Toronto', categories: [ 1 ] };
+	const r = search( { ...base, dealers: dealers.concat( extra ), query: 'toronto' } );
+	assert.equal( names( r ).pop(), 'Aaa Toronto Office' );
+	assert.notEqual( r.items[ 0 ].distance, null );
+	assert.equal( r.items.pop().distance, null );
+} );
+
+test( 'more than two words does not use the postcode rule', () => {
+	const r = search( { ...base, query: '100 King St W Toronto' } );
+	assert.equal( r.found, false );
+} );
+
+test( 'a postcode in lower case with a hyphen matches', () => {
+	assert.equal( names( search( { ...base, query: 'm5v-2t6' } ) )[ 0 ], 'Toronto Front' );
+} );
+
+test( 'a one-character query uses neither the city nor the name rule', () => {
+	assert.equal( search( { ...base, query: 't' } ).found, false );
+} );
+
+test( 'a dealer at 0, 0 is located and listed', () => {
+	const zero = { id: 5, name: 'Null Island', city: 'Nulltown', lat: 0, lng: 0 };
+	const r = search( { ...base, dealers: [ zero ], query: 'nulltown' } );
+	assert.deepEqual( names( r ), [ 'Null Island' ] );
+	assert.equal( r.items[ 0 ].distance, 0 );
+} );
+
+test( 'diacritics are ignored', () => {
+	const r = search( { ...base, dealers: [ { id: 6, name: 'Shop', city: 'Montréal' } ], query: 'montreal' } );
+	assert.equal( r.found, true );
+} );
+
+test( 'distance is shown with one decimal under 10 and whole from 10', () => {
+	assert.equal( formatDistance( 3.24, 'km', 'en' ), '3.2 km' );
+	assert.equal( formatDistance( 48.4, 'mi', 'en' ), '48 mi' );
+	assert.equal( formatDistance( 0, 'km', 'en' ), '0 km' );
+} );
