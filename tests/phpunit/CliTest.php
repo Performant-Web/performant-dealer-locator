@@ -10,13 +10,17 @@
 namespace Performant\DealerLocator\Tests;
 
 use Performant\DealerLocator\Cli;
+use Performant\DealerLocator\Core\Clock;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\Export;
 use Performant\DealerLocator\Jobs\DatasetJob;
 use Performant\DealerLocator\Jobs\ExportJob;
 use Performant\DealerLocator\Jobs\ImportJob;
+use Performant\DealerLocator\Jobs\LookupJob;
 use WP_UnitTestCase;
+
+require_once __DIR__ . '/../fixtures/dealer-lab/dealer-lab.php';
 
 /**
  * Covers Cli.
@@ -25,9 +29,12 @@ class CliTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
-		foreach ( array( 'import', 'export', 'dataset' ) as $name ) {
+		foreach ( array( 'import', 'export', 'dataset', 'lookup' ) as $name ) {
 			delete_option( 'perfdealer_job_' . $name );
 		}
+		delete_option( 'dllab_geocoder' );
+		delete_option( 'dllab_geocoder_calls' );
+		Clock::freeze( 1000.0 );
 		delete_option( Export::OPTION );
 		wp_unschedule_hook( Jobs::HOOK );
 		Dataset::batch_began();
@@ -36,6 +43,13 @@ class CliTest extends WP_UnitTestCase {
 		ImportJob::register();
 		ExportJob::register();
 		DatasetJob::register();
+	}
+
+	public function tear_down(): void {
+		Clock::freeze( null );
+		delete_option( 'dllab_geocoder' );
+		delete_option( 'dllab_geocoder_calls' );
+		parent::tear_down();
 	}
 
 	private function fixture( string $name ): string {
@@ -158,5 +172,118 @@ class CliTest extends WP_UnitTestCase {
 		delete_option( 'perfdealer_db_version' );
 		Cli::list_dealers( false, 'table' );
 		$this->assertNotSame( false, get_option( 'perfdealer_db_version' ) );
+	}
+
+	/**
+	 * Published dealers waiting for a location, by id ascending.
+	 *
+	 * @param int $count How many.
+	 * @return int[]
+	 */
+	private function waiting( int $count ): array {
+		$ids = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$id = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => "Fixture Dealer $i", 'post_status' => 'publish' ) );
+			update_post_meta( $id, '_perfdealer_address1', "$i Fixture Road" );
+			update_post_meta( $id, '_perfdealer_city', 'Toronto' );
+			$ids[] = $id;
+		}
+		delete_option( 'perfdealer_job_dataset' ); // Forget the builds the new dealers asked for.
+		return $ids;
+	}
+
+	private function calls(): array {
+		return (array) get_option( 'dllab_geocoder_calls', array() );
+	}
+
+	public function test_geocode_looks_up_the_first_100_and_rebuilds(): void {
+		$this->waiting( 150 );
+		$r = Cli::lookup_missing( null );
+		$this->assertSame( 0, $r['code'] );
+		$this->assertSame( array( 'Found: 100. Not found: 0. Still without a location: 50.' ), $r['out'] );
+		$calls = $this->calls();
+		$this->assertCount( 100, $calls );
+		foreach ( $calls as $n => $call ) {
+			$query = array();
+			parse_str( (string) wp_parse_url( $call['url'], PHP_URL_QUERY ), $query );
+			$this->assertSame( "$n Fixture Road, Toronto", $query['q'] );
+		}
+		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+		$data    = json_decode( Dataset::get(), true );
+		$dealers = $data['dealers'] ?? $data;
+		$this->assertCount( 100, array_filter( $dealers, static fn( $d ) => isset( $d['lat'] ) ) );
+		$this->assert_no_dealer_details( $r );
+	}
+
+	public function test_geocode_limit(): void {
+		$this->waiting( 150 );
+		$r = Cli::lookup_missing( '5' );
+		$this->assertSame( 0, $r['code'] );
+		$this->assertSame( array( 'Found: 5. Not found: 0. Still without a location: 145.' ), $r['out'] );
+		$this->assertCount( 5, $this->calls() );
+		foreach ( array( '0', '101', 'abc', '5.5', '-1' ) as $bad ) {
+			$r = Cli::lookup_missing( $bad );
+			$this->assertSame( 2, $r['code'], $bad );
+			$this->assertSame( array( '--limit must be a whole number from 1 to 100.' ), $r['err'] );
+		}
+		$this->assertCount( 5, $this->calls() );
+	}
+
+	/**
+	 * Lab modes that stop the run, the calls made and the message.
+	 *
+	 * @return array<string,array{0:string,1:int,2:string}>
+	 */
+	public function geocode_stops(): array {
+		return array(
+			'403' => array( '403', 1, "The map service refused this site's requests. Check its usage policy, or set your own geocoder address." ),
+			'429' => array( '429', 1, 'The map service is busy. Try again in a minute.' ),
+			'500' => array( '500', 3, "The map service didn't answer. Try again later." ),
+		);
+	}
+
+	/**
+	 * A stopped run exits 1.
+	 *
+	 * @dataProvider geocode_stops
+	 *
+	 * @param string $mode    Lab mode.
+	 * @param int    $calls   Calls made.
+	 * @param string $message Error line.
+	 */
+	public function test_geocode_stops( string $mode, int $calls, string $message ): void {
+		update_option( 'dllab_geocoder', $mode );
+		$this->waiting( 5 );
+		$r = Cli::lookup_missing( null );
+		$this->assertSame( 1, $r['code'] );
+		$this->assertSame( array( $message ), $r['err'] );
+		$this->assertSame( array( 'Found: 0. Not found: 0. Still without a location: 5.' ), $r['out'] );
+		$this->assertCount( $calls, $this->calls() );
+		$this->assert_no_dealer_details( $r );
+	}
+
+	public function test_geocode_nothing_waiting_or_busy(): void {
+		$this->dealer( 'Located', true );
+		$r = Cli::lookup_missing( null );
+		$this->assertSame( 0, $r['code'] );
+		$this->assertSame( array( 'No dealers are waiting for a location.' ), $r['out'] );
+
+		$this->waiting( 2 );
+		$this->assertTrue( Export::start() );
+		$r = Cli::lookup_missing( null );
+		$this->assertSame( 1, $r['code'] );
+		$this->assertStringContainsString( 'Another import, export or lookup is running', $r['err'][0] );
+		$this->assertSame( array(), $this->calls() );
+	}
+
+	/**
+	 * No line names a dealer.
+	 *
+	 * @param array{code:int,out:string[],err:string[]} $r Result.
+	 */
+	private function assert_no_dealer_details( array $r ): void {
+		$text = implode( "\n", array_merge( $r['out'], $r['err'] ) );
+		$this->assertStringNotContainsString( 'Fixture', $text );
+		$this->assertStringNotContainsString( 'Toronto', $text );
 	}
 }

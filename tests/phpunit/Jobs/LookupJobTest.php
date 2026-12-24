@@ -52,11 +52,13 @@ class LookupJobTest extends WP_UnitTestCase {
 
 	/**
 	 * Start the job and run its batches to the end.
+	 *
+	 * @param int|null $limit Most dealers, null for the default.
 	 */
-	private function run_job(): void {
+	private function run_job( ?int $limit = null ): void {
 		Dataset::resume();
 		delete_option( 'perfdealer_job_dataset' ); // Forget the build the new dealers asked for.
-		LookupJob::start();
+		null === $limit ? LookupJob::start() : LookupJob::start( $limit );
 		for ( $i = 0; $i < 200; $i++ ) {
 			if ( ! Jobs::is_running( 'lookup' ) ) {
 				break;
@@ -191,5 +193,18 @@ class LookupJobTest extends WP_UnitTestCase {
 		$this->assertFalse( $out['done'] );
 		$this->assertCount( 1, $out['state']['ids'] );
 		$this->assertCount( 1, $this->calls() );
+	}
+
+	public function test_a_limit_narrows_the_run_and_never_widens_it(): void {
+		for ( $i = 0; $i < 105; $i++ ) {
+			$this->dealer();
+		}
+		$this->run_job( 5 );
+		$this->assertCount( 5, $this->calls() );
+		$this->assertSame( 100, LookupJob::last()['remain'] );
+
+		delete_option( 'dllab_geocoder_calls' );
+		$this->run_job( 500 );
+		$this->assertCount( 100, $this->calls() );
 	}
 }
