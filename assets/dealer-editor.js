@@ -55,6 +55,12 @@
 					lng.value = String( res.lng );
 					source.value = 'lookup';
 					status.textContent = '';
+					// The fields are set without an input event, so an open picker hears of the point here (#90).
+					document.dispatchEvent(
+						new CustomEvent( 'perfdealer:found', {
+							detail: { lat: res.lat, lng: res.lng },
+						} )
+					);
 				} else {
 					status.textContent = ( res && res.message ) || '';
 				}
@@ -145,15 +151,19 @@
 		if ( picker ) {
 			return;
 		}
-		const a = number( lat, 90 );
-		const b = number( lng, 180 );
-		const has = a !== null && b !== null;
-		status.textContent = has ? '' : config.labels.hint;
+		status.textContent =
+			number( lat, 90 ) !== null && number( lng, 180 ) !== null
+				? ''
+				: config.labels.hint;
 		load()
 			.then( function () {
 				if ( picker ) {
 					return;
 				}
+				// Read the fields now, not on the press: a "Find on map" that finished while Leaflet loaded is kept.
+				const a = number( lat, 90 );
+				const b = number( lng, 180 );
+				const has = a !== null && b !== null;
 				picker = window.perfdealerMap.picker( area, {
 					tileUrl: config.tileUrl,
 					tileAttribution: config.tileAttribution,
@@ -173,5 +183,12 @@
 
 	[ lat, lng ].forEach( function ( el ) {
 		el.addEventListener( 'input', typed );
+	} );
+
+	// "Find on map" writes the fields without input events; an open picker moves its pin and re-centres (#90).
+	document.addEventListener( 'perfdealer:found', function ( event ) {
+		if ( picker ) {
+			picker.move( event.detail.lat, event.detail.lng );
+		}
 	} );
 } )();
