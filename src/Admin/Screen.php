@@ -98,6 +98,7 @@ final class Screen {
 						'saved'   => __( 'Settings saved.', 'performant-dealer-locator' ),
 						'saved_s' => __( 'Saved.', 'performant-dealer-locator' ),
 						'network' => __( 'Could not save. Check your connection and try again.', 'performant-dealer-locator' ),
+						'import'  => ImportTab::strings(),
 					),
 				)
 			) . ';',
@@ -113,13 +114,14 @@ final class Screen {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-dealer-locator' ), '', array( 'response' => 403 ) );
 		}
 		Lifecycle::ensure_table();
-		$tab = isset( $_GET['tab'] ) && 'display' === $_GET['tab'] ? 'display' : 'dealers'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only.
+		$tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) && in_array( wp_unslash( $_GET['tab'] ), array( 'import', 'display' ), true ) ? wp_unslash( $_GET['tab'] ) : 'dealers'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read only, compared with a list.
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Dealer Locator', 'performant-dealer-locator' ) . '</h1>';
 		echo Status::render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside.
 		echo '<nav class="nav-tab-wrapper">';
 		foreach ( array(
 			'dealers' => __( 'Dealers', 'performant-dealer-locator' ),
+			'import'  => __( 'Import and export', 'performant-dealer-locator' ),
 			'display' => __( 'Display', 'performant-dealer-locator' ),
 		) as $key => $label ) {
 			$url = add_query_arg(
@@ -132,7 +134,13 @@ final class Screen {
 			echo '<a class="nav-tab' . ( $key === $tab ? ' nav-tab-active' : '' ) . '" href="' . esc_url( $url ) . '"' . ( $key === $tab ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
 		}
 		echo '</nav>';
-		'display' === $tab ? self::display_tab() : self::dealers_tab();
+		if ( 'import' === $tab ) {
+			ImportTab::render();
+		} elseif ( 'display' === $tab ) {
+			self::display_tab();
+		} else {
+			self::dealers_tab();
+		}
 		self::foot();
 		echo '</div>';
 	}

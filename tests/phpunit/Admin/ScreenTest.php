@@ -129,6 +129,58 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Save changes', $html );
 	}
 
+	public function test_import_tab_has_upload_template_and_export(): void {
+		$html = $this->page( 'import' );
+		$this->assertStringContainsString( 'Import and export</a>', $html );
+		$this->assertStringContainsString( 'for="perfdealer-file">CSV file', $html );
+		$this->assertStringContainsString( 'accept=".csv,text/csv"', $html );
+		$this->assertStringContainsString( 'Only the name column is required.', $html );
+		$this->assertStringContainsString( 'assets/dealers-template.csv', $html );
+		$this->assertStringContainsString( 'Download the template CSV', $html );
+		$this->assertStringContainsString( 'Export CSV', $html );
+		$this->assertStringContainsString( 'deleted after 24 hours', $html );
+	}
+
+	public function test_import_tab_carries_a_finished_report_for_the_script(): void {
+		update_option(
+			'perfdealer_job_import',
+			array(
+				'running'  => false,
+				'finished' => time() - 60,
+				'result'   => array(
+					'mode'  => 'run',
+					'path'  => '/secret/path.csv',
+					'md5'   => 'abc',
+					'added' => 3,
+				),
+			),
+			false
+		);
+		$html = $this->page( 'import' );
+		preg_match( '#<script type="application/json" id="perfdealer-import-data">(.*?)</script>#s', $html, $m );
+		$data = json_decode( $m[1], true );
+		$this->assertSame( 3, $data['report']['added'] );
+		$this->assertArrayNotHasKey( 'path', $data['report'] );
+		$this->assertStringNotContainsString( '/secret/path.csv', $html );
+	}
+
+	public function test_import_tab_drops_a_report_older_than_a_day(): void {
+		update_option(
+			'perfdealer_job_import',
+			array(
+				'running'  => false,
+				'finished' => time() - 2 * DAY_IN_SECONDS,
+				'result'   => array(
+					'mode'  => 'run',
+					'added' => 3,
+				),
+			),
+			false
+		);
+		preg_match( '#id="perfdealer-import-data">(.*?)</script>#s', $this->page( 'import' ), $m );
+		$this->assertNull( json_decode( $m[1], true )['report'] );
+	}
+
 	public function test_query_budget(): void {
 		$cat = wp_insert_term( 'One', 'perfdealer_category' )['term_id'];
 		wp_insert_term( 'Two', 'perfdealer_category' );
@@ -147,7 +199,7 @@ class ScreenTest extends WP_UnitTestCase {
 			return $sql;
 		};
 		add_filter( 'query', $collect );
-		$this->page();
+		$this->page( 'import' );
 		remove_filter( 'query', $collect );
 		$this->assertLessThanOrEqual( 10, count( $queries ), implode( "\n", $queries ) );
 	}

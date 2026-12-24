@@ -10,7 +10,7 @@ test.describe( 'Dealer Locator screen', () => {
 	test( 'shows the status line, saves the Display tab, shows the field error and keeps the data box', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'tools.php', 'page=performant-dealer-locator' );
 		await expect( page.getByRole( 'heading', { name: 'Dealer Locator', level: 1 } ) ).toBeVisible();
-		await expect( page.getByText( 'No dealers yet. Add one.' ) ).toBeVisible();
+		await expect( page.getByText( 'No dealers yet. Add one, or import your list from a CSV file.' ) ).toBeVisible();
 
 		await page.getByRole( 'link', { name: 'Display' } ).click();
 		await page.getByLabel( 'Default radius' ).selectOption( '100' );

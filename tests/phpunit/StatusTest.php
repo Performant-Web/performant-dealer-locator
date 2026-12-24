@@ -114,8 +114,10 @@ class StatusTest extends WP_UnitTestCase {
 	public function test_grey_when_empty() {
 		$line = Status::line();
 		$this->assertSame( 'grey', $line['level'] );
-		$this->assertSame( 'No dealers yet. Add one.', $line['text'] );
-		$this->assertSame( 'Add dealer', $line['actions'][0][0] );
+		$this->assertSame( 'No dealers yet. Add one, or import your list from a CSV file.', $line['text'] );
+		$this->assertSame( array( 'Add dealer', 'Import a CSV file', 'Download the template CSV' ), array_column( $line['actions'], 0 ) );
+		$this->assertStringContainsString( 'tab=import', $line['actions'][1][1] );
+		$this->assertStringContainsString( 'assets/dealers-template.csv', $line['actions'][2][1] );
 		$this->assertStringContainsString( 'notice inline"', Status::render() );
 	}
 

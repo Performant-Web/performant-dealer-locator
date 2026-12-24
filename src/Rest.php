@@ -171,6 +171,7 @@ final class Rest {
 			'ready'   => null !== Export::downloadable(),
 			'created' => $last ? (int) $last['created'] : null,
 			'rows'    => $last ? (int) $last['rows'] : null,
+			'name'    => $last ? 'dealers-' . wp_date( 'Y-m-d', (int) $last['created'] ) . '.csv' : null,
 		);
 		return new WP_REST_Response(
 			array(
@@ -178,6 +179,7 @@ final class Rest {
 				'jobs'   => $jobs,
 				'busy'   => Runner::busy(),
 				'import' => $report,
+				'mode'   => Runner::mode(),
 				'export' => $export,
 			)
 		);
