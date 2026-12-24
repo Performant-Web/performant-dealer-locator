@@ -59,7 +59,8 @@ function prefixLength( a, b ) {
 }
 
 function byName( lang ) {
-	return ( a, b ) => String( a.name ).localeCompare( String( b.name ), lang || undefined );
+	return ( a, b ) =>
+		String( a.name ).localeCompare( String( b.name ), lang || undefined );
 }
 
 // Narrow by categories: a dealer matches when it has any of them.
@@ -182,7 +183,9 @@ function formatDistance( value, unit, lang ) {
 		maximumFractionDigits: digits,
 		minimumFractionDigits: 0,
 	} );
-	const rounded = digits ? Math.round( value * 10 ) / 10 : Math.round( value );
+	const rounded = digits
+		? Math.round( value * 10 ) / 10
+		: Math.round( value );
 	return number.format( rounded ) + ' ' + unit;
 }
 
@@ -230,7 +233,9 @@ function renderDealer( item, config, data ) {
 	const d = item.dealer;
 	const lang = document.documentElement.lang;
 	const li = el( 'li' );
-	const place = [ d.city, d.region, d.postcode ].filter( Boolean ).join( ' ' );
+	const place = [ d.city, d.region, d.postcode ]
+		.filter( Boolean )
+		.join( ' ' );
 	const lines = [
 		[ el( 'strong', d.name ) ],
 		d.address1 && [ document.createTextNode( d.address1 ) ],
@@ -272,12 +277,12 @@ function renderDealer( item, config, data ) {
 }
 
 function init( root ) {
-	const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
 	const form = root.querySelector( 'form' );
 	const region = root.querySelector( '.perfdealer-results' );
 	if ( ! form || ! region ) {
 		return;
 	}
+	const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
 	const text = ( template, ...values ) =>
 		values.reduce(
 			( out, value, i ) =>
@@ -297,7 +302,8 @@ function init( root ) {
 	}
 
 	function render( data, query, origin ) {
-		const radius = parseInt( form.elements.radius.value, 10 ) || config.radius;
+		const radius =
+			parseInt( form.elements.radius.value, 10 ) || config.radius;
 		const categories = Array.from(
 			form.querySelectorAll( 'input[name="categories[]"]:checked' )
 		).map( ( box ) => parseInt( box.value, 10 ) );
