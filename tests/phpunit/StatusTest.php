@@ -9,8 +9,10 @@ namespace Performant\DealerLocator\Tests;
 
 use Performant\DealerLocator\Admin\DealerEditor;
 use Performant\DealerLocator\Core\Clock;
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Geocoder;
+use Performant\DealerLocator\Lifecycle;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\Status;
 use WP_Query;
@@ -263,6 +265,21 @@ class StatusTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertStringContainsString( 'amber: ', Status::diagnostics_text() );
+	}
+
+	public function test_diagnostics_recent_events_newest_first_max_20_or_none(): void {
+		global $wpdb;
+		Lifecycle::ensure_table();
+		$wpdb->query( 'DELETE FROM `' . Events::table_name() . '`' ); // phpcs:ignore WordPress.DB
+		$this->assertStringContainsString( "### Recent events\nnone", Status::diagnostics_text() );
+		for ( $i = 1; $i <= 22; $i++ ) {
+			Events::record( 'import', array(), 'info', 'line ' . $i );
+		}
+		$block = Status::diagnostics_text();
+		$this->assertStringContainsString( ' info import: line 22', $block );
+		$this->assertStringContainsString( ' info import: line 3', $block );
+		$this->assertStringNotContainsString( ' info import: line 2' . "\n", $block );
+		$this->assertLessThan( strpos( $block, 'line 21' ), strpos( $block, 'line 22' ) );
 	}
 
 	public function test_site_health_section(): void {

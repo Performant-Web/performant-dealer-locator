@@ -199,6 +199,10 @@ final class Jobs {
 		}
 
 		$record['lock'] = 0;
+		if ( ! $done && $record['errors'] >= self::MAX_ERRORS ) {
+			// The exception's message stays in last_error: it can carry SQL or dealer values.
+			Events::failure( 'job', sprintf( 'The %s job stopped after %d failed batches in a row.', $name, self::MAX_ERRORS ), array( 'job' => $name ) );
+		}
 		if ( $done || $record['errors'] >= self::MAX_ERRORS ) {
 			self::finish( $name, $record );
 			return;

@@ -9,6 +9,7 @@
 
 namespace Performant\DealerLocator\Tests\Jobs;
 
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Jobs\CleanupJob;
 use Performant\DealerLocator\Lifecycle;
@@ -123,6 +124,16 @@ class CleanupJobTest extends WP_UnitTestCase {
 
 		$this->assertSame( 2, $this->cache_rows() );
 		$this->assertSame( 1, Jobs::status( CleanupJob::NAME )['result']['cache_rows_deleted'] );
+	}
+
+	public function test_log_rows_older_than_30_days_are_deleted(): void {
+		global $wpdb;
+		$table = Events::table_name();
+		foreach ( array( 31, 29 ) as $days ) {
+			$wpdb->insert( $table, array( 'created' => gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ), 'type' => 'x', 'level' => 'info', 'message' => 'd' . $days, 'data' => '{}' ) ); // phpcs:ignore WordPress.DB
+		}
+		$this->run_to_end();
+		$this->assertSame( array( 'd29' ), array_column( Events::latest( 10 ), 'message' ) );
 	}
 
 	public function test_a_missing_cache_table_is_skipped_and_the_file_task_still_runs(): void {

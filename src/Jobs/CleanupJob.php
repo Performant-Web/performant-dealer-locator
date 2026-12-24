@@ -1,18 +1,19 @@
 <?php
 /**
- * The daily job that deletes old import and export files and old geocode cache rows (SPEC §9, §14).
+ * The daily job that deletes old import and export files and old geocode cache rows and event log rows (SPEC §9, §14).
  *
  * @package Performant\DealerLocator
  */
 
 namespace Performant\DealerLocator\Jobs;
 
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Lifecycle;
 use RuntimeException;
 
 /**
- * One batch does both tasks: each is bounded (1,000 files, one DELETE on a table capped at 10,000 rows).
+ * One batch does all three tasks: each is bounded (1,000 files, one DELETE on each table).
  */
 final class CleanupJob {
 
@@ -68,6 +69,7 @@ final class CleanupJob {
 
 		$files = self::attempt( static fn() => self::delete_old_files( $now ), $errors );
 		$rows  = self::attempt( static fn() => self::delete_old_cache_rows( $now ), $errors );
+		$log   = self::attempt( static fn() => self::delete_old_log_rows(), $errors );
 
 		if ( array() !== $errors ) {
 			throw new RuntimeException( esc_html( implode( ' ', $errors ) ) );
@@ -76,6 +78,7 @@ final class CleanupJob {
 			'state'    => array(
 				'files_deleted'      => $files,
 				'cache_rows_deleted' => $rows,
+				'log_rows_deleted'   => $log,
 			),
 			'done'     => true,
 			'progress' => array(
@@ -156,6 +159,25 @@ final class CleanupJob {
 		$rows   = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created < %s", $cutoff ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		if ( false === $rows ) {
 			throw new RuntimeException( esc_html( 'The geocode cache could not be cleaned: ' . $wpdb->last_error ) );
+		}
+		return (int) $rows;
+	}
+
+	/**
+	 * Delete event log rows older than 30 days, so a quiet site drops them too. A missing table is skipped.
+	 *
+	 * @return int Rows deleted.
+	 * @throws RuntimeException When the database refuses the delete.
+	 */
+	private static function delete_old_log_rows(): int {
+		global $wpdb;
+		$table = Events::table_name();
+		if ( ! Lifecycle::table_exists( $table ) ) {
+			return 0;
+		}
+		$rows = Events::trim( $table );
+		if ( false === $rows ) {
+			throw new RuntimeException( esc_html( 'The event log could not be cleaned: ' . $wpdb->last_error ) );
 		}
 		return (int) $rows;
 	}

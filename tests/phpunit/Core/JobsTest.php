@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Tests\Core;
 
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Lifecycle;
 use WP_UnitTestCase;
@@ -61,6 +62,7 @@ class JobsTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
+		Lifecycle::ensure_table();
 		delete_option( 'perfdealer_job_counter' );
 		wp_unschedule_hook( Jobs::HOOK );
 		$this->deadlines = array();
@@ -140,6 +142,20 @@ class JobsTest extends WP_UnitTestCase {
 		$status = Jobs::status( 'counter' );
 		$this->assertFalse( $status['running'] );
 		$this->assertSame( 'boom', $status['last_error'] );
+		$rows = Events::latest( 10 );
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'job', $rows[0]['type'] );
+		$this->assertSame( 'failure', $rows[0]['level'] );
+		$this->assertSame( 'counter', $rows[0]['data']['job'] );
+		$this->assertStringContainsString( 'counter', $rows[0]['message'] );
+		$this->assertStringNotContainsString( 'boom', $rows[0]['message'] );
+	}
+
+	public function test_a_normal_finish_writes_no_job_row(): void {
+		$this->register_counter( 1 );
+		Jobs::start( 'counter' );
+		$this->batch();
+		$this->assertSame( array(), Events::latest( 10 ) );
 	}
 
 	public function test_a_young_lock_is_respected_and_an_old_one_taken_over(): void {

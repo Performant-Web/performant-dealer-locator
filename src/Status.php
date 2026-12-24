@@ -8,6 +8,7 @@
 namespace Performant\DealerLocator;
 
 use Performant\DealerLocator\Core\Diagnostics;
+use Performant\DealerLocator\Core\Events;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Core\Settings;
 
@@ -253,6 +254,17 @@ final class Status {
 	}
 
 	/**
+	 * The "Recent events" section: the newest 20 log lines, newest first, or "none".
+	 */
+	private static function recent_events(): string {
+		$lines = array();
+		foreach ( Events::latest( 20 ) as $row ) {
+			$lines[] = $row['created'] . ' UTC ' . $row['level'] . ' ' . $row['type'] . ': ' . $row['message'];
+		}
+		return "### Recent events\n" . ( array() === $lines ? 'none' : implode( "\n", $lines ) ) . "\n";
+	}
+
+	/**
 	 * Read the options the screen and the block need in one query.
 	 */
 	public static function prime_options(): void {
@@ -279,7 +291,7 @@ final class Status {
 	 * @param array<string,mixed>|null $line The status line already worked out, if any.
 	 */
 	public static function diagnostics_text( ?array $line = null ): string {
-		return Diagnostics::text( self::diagnostics( $line ) );
+		return Diagnostics::text( self::diagnostics( $line ) ) . "\n" . self::recent_events();
 	}
 
 	/**
