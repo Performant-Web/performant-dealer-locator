@@ -9,7 +9,7 @@ import { submitLoginForm } from '../utils/login';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [ '/performant-dealers/v1', '/performant-dealers/v1/dealers', '/performant-dealers/v1/dataset/rebuild', '/performant-dealers/v1/export', '/performant-dealers/v1/export/file', '/performant-dealers/v1/settings' ];
+const REST: string[] = [ '/performant-dealers/v1', '/performant-dealers/v1/dealers', '/performant-dealers/v1/dataset/rebuild', '/performant-dealers/v1/export', '/performant-dealers/v1/export/file', '/performant-dealers/v1/import', '/performant-dealers/v1/import/dry-run', '/performant-dealers/v1/import/run', '/performant-dealers/v1/jobs/cancel', '/performant-dealers/v1/status', '/performant-dealers/v1/settings' ];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 

@@ -8,7 +8,10 @@
 namespace Performant\DealerLocator;
 
 use Performant\DealerLocator\Core\Rest as Base;
+use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Core\Settings;
+use Performant\DealerLocator\Import\Mapper;
+use Performant\DealerLocator\Import\Runner;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -36,6 +39,11 @@ final class Rest {
 		Base::admin( '/dataset/rebuild', WP_REST_Server::CREATABLE, array( self::class, 'rebuild' ) );
 		Base::admin( '/export', WP_REST_Server::CREATABLE, array( self::class, 'start_export' ) );
 		Base::admin( '/export/file', WP_REST_Server::READABLE, array( self::class, 'export_file' ) );
+		Base::admin( '/import', WP_REST_Server::CREATABLE, array( self::class, 'upload' ) );
+		Base::admin( '/import/dry-run', WP_REST_Server::CREATABLE, array( self::class, 'dry_run' ) );
+		Base::admin( '/import/run', WP_REST_Server::CREATABLE, array( self::class, 'run_import' ) );
+		Base::admin( '/jobs/cancel', WP_REST_Server::CREATABLE, array( self::class, 'cancel' ) );
+		Base::admin( '/status', WP_REST_Server::READABLE, array( self::class, 'status' ) );
 		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
 	}
 
@@ -65,6 +73,114 @@ final class Rest {
 		$response->header( 'Cache-Control', 'no-store' );
 		$response->header( 'X-Content-Type-Options', 'nosniff' );
 		return $response;
+	}
+
+	/**
+	 * Store the uploaded CSV and answer with its columns.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function upload( WP_REST_Request $request ) {
+		/**
+		 * The PHP upload entry, or nothing.
+		 *
+		 * @var array<string,mixed>|null $file
+		 */
+		$file = $request->get_file_params()['file'] ?? null;
+		if ( ! is_array( $file ) || UPLOAD_ERR_NO_FILE === (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) ) {
+			return Base::error( 'no_file', __( 'Choose a CSV file to upload.', 'performant-dealer-locator' ), 400, 'file' );
+		}
+		if ( in_array( (int) $file['error'], array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
+			return Base::error( 'file_too_large', __( 'The file is larger than 5 MB.', 'performant-dealer-locator' ), 400, 'file' );
+		}
+		if ( UPLOAD_ERR_OK !== (int) $file['error'] || ! is_string( $file['tmp_name'] ) || '' === $file['tmp_name'] ) {
+			return Base::error( 'upload_failed', __( "The file didn't arrive. Try uploading it again.", 'performant-dealer-locator' ), 400, 'file' );
+		}
+		$stored = Runner::store_upload( $file['tmp_name'] );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
+		$stored['fields'] = Mapper::FIELDS;
+		return new WP_REST_Response( $stored );
+	}
+
+	/**
+	 * Start a dry run of a stored file with the owner's mapping.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function dry_run( WP_REST_Request $request ) {
+		$body = (array) $request->get_json_params();
+		$body = array() === $body ? (array) $request->get_body_params() : $body;
+		$path = Runner::stored_path( (string) ( $body['file'] ?? '' ) );
+		if ( null === $path ) {
+			return Base::error( 'no_file', __( 'Upload the file again: it was removed after 24 hours or never arrived.', 'performant-dealer-locator' ), 400, 'file' );
+		}
+		$mapping = array();
+		foreach ( (array) ( $body['mapping'] ?? array() ) as $index => $field ) {
+			$mapping[ (int) $index ] = is_string( $field ) && '' !== $field ? $field : null;
+		}
+		$started = Runner::start_dry_run( $path, $mapping );
+		return true === $started ? new WP_REST_Response( array( 'started' => true ), 202 ) : $started;
+	}
+
+	/**
+	 * Start the import the last dry run described.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function run_import( WP_REST_Request $request ) {
+		$body   = (array) $request->get_json_params();
+		$report = Runner::report();
+		$path   = is_array( $report ) ? (string) $report['path'] : '';
+		$result = Runner::start_run( $path, ! empty( $body['delete_missing'] ) );
+		return true === $result ? new WP_REST_Response( array( 'started' => true ), 202 ) : $result;
+	}
+
+	/**
+	 * Ask the running import or export to stop.
+	 */
+	public static function cancel(): WP_REST_Response {
+		foreach ( array( 'import', 'export' ) as $name ) {
+			if ( Jobs::is_running( $name ) ) {
+				Jobs::cancel( $name );
+				return new WP_REST_Response( array( 'cancelled' => $name ) );
+			}
+		}
+		return new WP_REST_Response( array( 'cancelled' => null ) );
+	}
+
+	/**
+	 * Job progress, the status line and the reports; nothing private.
+	 */
+	public static function status(): WP_REST_Response {
+		$jobs = array();
+		foreach ( array( 'import', 'export', 'dataset' ) as $name ) {
+			$jobs[ $name ] = array_diff_key( Jobs::status( $name ), array( 'result' => 1 ) );
+		}
+		$report = Runner::report();
+		if ( is_array( $report ) ) {
+			$report['file'] = basename( (string) $report['path'] );
+			unset( $report['path'], $report['md5'] );
+		}
+		$last   = Export::last();
+		$export = array(
+			'ready'   => null !== Export::downloadable(),
+			'created' => $last ? (int) $last['created'] : null,
+			'rows'    => $last ? (int) $last['rows'] : null,
+		);
+		return new WP_REST_Response(
+			array(
+				'header' => Status::line(),
+				'jobs'   => $jobs,
+				'busy'   => Runner::busy(),
+				'import' => $report,
+				'export' => $export,
+			)
+		);
 	}
 
 	/**

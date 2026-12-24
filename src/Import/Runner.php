@@ -10,6 +10,7 @@ namespace Performant\DealerLocator\Import;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Export;
 use Performant\DealerLocator\Jobs\ImportJob;
 use WP_Error;
 
@@ -19,6 +20,69 @@ use WP_Error;
 final class Runner {
 
 	private const REPORT_KEYS = array( 'mode', 'path', 'md5', 'mapping', 'has_key_column', 'delete_missing', 'added', 'updated', 'unchanged', 'skipped', 'duplicates', 'warnings', 'skipped_rows', 'warning_rows', 'not_in_file', 'trashed', 'unlocated', 'rows_done' );
+
+	/**
+	 * Check an uploaded file and keep it in the protected folder under a random name.
+	 *
+	 * @param string $tmp_path The uploaded temporary file.
+	 * @return array{file:string,columns:list<array{index:int,header:string,field:?string}>}|WP_Error
+	 */
+	public static function store_upload( string $tmp_path ) {
+		$ok = Parser::check( $tmp_path );
+		if ( true !== $ok ) {
+			return $ok;
+		}
+		$folder = Export::folder();
+		if ( is_wp_error( $folder ) ) {
+			return $folder;
+		}
+		$name  = strtolower( wp_generate_password( 32, false ) ) . '.csv';
+		$path  = $folder . '/' . $name;
+		$moved = rename( $tmp_path, $path ) || copy( $tmp_path, $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( ! $moved ) {
+			return new WP_Error( 'perfdealer_upload_failed', __( "The file didn't arrive. Try uploading it again.", 'performant-dealer-locator' ), array( 'status' => 400 ) );
+		}
+		if ( file_exists( $tmp_path ) ) {
+			wp_delete_file( $tmp_path );
+		}
+		$header  = Parser::read( $path, array( 'offset' => 0, 'line' => 1 ), 0 )['header']; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$columns = array();
+		foreach ( Mapper::detect( $header ) as $index => $field ) {
+			$columns[] = array(
+				'index'  => (int) $index,
+				'header' => (string) $header[ $index ],
+				'field'  => $field,
+			);
+		}
+		return array(
+			'file'    => $name,
+			'columns' => $columns,
+		);
+	}
+
+	/**
+	 * The path of a stored upload by its basename, or null when the name is wrong or the file is gone.
+	 *
+	 * @param string $file Basename from store_upload().
+	 */
+	public static function stored_path( string $file ): ?string {
+		$folder = Export::folder();
+		if ( 1 !== preg_match( '/^[a-z0-9]{32}\.csv$/', $file ) || is_wp_error( $folder ) || ! is_file( $folder . '/' . $file ) ) {
+			return null;
+		}
+		return $folder . '/' . $file;
+	}
+
+	/**
+	 * Delete an import file, only when it is one of the stored uploads.
+	 *
+	 * @param string $path Absolute path.
+	 */
+	public static function delete_stored( string $path ): void {
+		if ( '' !== $path && self::stored_path( basename( $path ) ) === $path ) {
+			wp_delete_file( $path );
+		}
+	}
 
 	/**
 	 * Start a dry run: nothing is written.

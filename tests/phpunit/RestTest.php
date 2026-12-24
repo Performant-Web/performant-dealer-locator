@@ -161,4 +161,110 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertTrue( Jobs::is_running( 'dataset' ) );
 		$this->assertNotFalse( wp_next_scheduled( Jobs::HOOK, array( 'dataset' ) ) );
 	}
+
+	private function admin(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	private function post( string $route, array $body = array(), array $files = array() ): \WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/performant-dealers/v1' . $route );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( (string) wp_json_encode( $body ) );
+		$request->set_file_params( $files );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	private function upload_template(): array {
+		$tmp = wp_tempnam( 'perfdealer-upload' );
+		copy( dirname( __DIR__ ) . '/fixtures/csv/template.csv', $tmp );
+		$response = $this->post( '/import', array(), array( 'file' => array( 'name' => 'template.csv', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => 1, 'type' => 'text/csv' ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		return $response->get_data();
+	}
+
+	private function drive_import(): void {
+		for ( $i = 0; $i < 60; $i++ ) {
+			if ( ! Jobs::is_running( 'import' ) ) {
+				break;
+			}
+			do_action( Jobs::HOOK, 'import' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		}
+	}
+
+	private function mapping( array $columns ): array {
+		return array_column( $columns, 'field', 'index' );
+	}
+
+	public function test_import_routes_refuse_anonymous_and_subscribers(): void {
+		foreach ( array( '/import', '/import/dry-run', '/import/run', '/jobs/cancel', '/status' ) as $route ) {
+			$method = '/status' === $route ? 'GET' : 'POST';
+			wp_set_current_user( 0 );
+			$this->assertSame( 401, rest_get_server()->dispatch( new WP_REST_Request( $method, '/performant-dealers/v1' . $route ) )->get_status(), $route );
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+			$this->assertSame( 403, rest_get_server()->dispatch( new WP_REST_Request( $method, '/performant-dealers/v1' . $route ) )->get_status(), $route );
+		}
+	}
+
+	public function test_upload_errors(): void {
+		$this->admin();
+		$none = $this->post( '/import' );
+		$this->assertSame( 400, $none->get_status() );
+		$this->assertSame( 'perfdealer_no_file', $none->get_data()['code'] );
+		$big = $this->post( '/import', array(), array( 'file' => array( 'name' => 'a.csv', 'tmp_name' => '', 'error' => UPLOAD_ERR_INI_SIZE, 'size' => 0, 'type' => '' ) ) );
+		$this->assertSame( 'perfdealer_file_too_large', $big->get_data()['code'] );
+		$part = $this->post( '/import', array(), array( 'file' => array( 'name' => 'a.csv', 'tmp_name' => '', 'error' => UPLOAD_ERR_PARTIAL, 'size' => 0, 'type' => '' ) ) );
+		$this->assertSame( 'perfdealer_upload_failed', $part->get_data()['code'] );
+	}
+
+	public function test_dry_run_needs_a_stored_file_and_run_needs_a_dry_run(): void {
+		$this->admin();
+		delete_option( 'perfdealer_job_import' );
+		foreach ( array( 'ffffffffffffffffffffffffffffffff.csv', '../x.csv' ) as $file ) {
+			$response = $this->post( '/import/dry-run', array( 'file' => $file, 'mapping' => array() ) );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'perfdealer_no_file', $response->get_data()['code'] );
+		}
+		$response = $this->post( '/import/run' );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfdealer_no_dry_run', $response->get_data()['code'] );
+	}
+
+	public function test_dry_run_then_run_imports_three_and_deletes_the_file(): void {
+		$this->admin();
+		delete_option( 'perfdealer_job_import' );
+		$stored = $this->upload_template();
+		$path   = \Performant\DealerLocator\Export::folder() . '/' . $stored['file'];
+		$this->assertContains( 'name', $stored['fields'] );
+		$body = array( 'file' => $stored['file'], 'mapping' => $this->mapping( $stored['columns'] ) );
+		$this->assertSame( 202, $this->post( '/import/dry-run', $body )->get_status() );
+		$this->assertSame( 409, $this->post( '/import/dry-run', $body )->get_status() );
+		$this->drive_import();
+
+		$request = new WP_REST_Request( 'GET', '/performant-dealers/v1/status' );
+		$status  = rest_get_server()->dispatch( $request )->get_data();
+		$this->assertSame( 3, $status['import']['added'] );
+		$this->assertArrayNotHasKey( 'path', $status['import'] );
+		$this->assertStringNotContainsString( 'secret', wp_json_encode( $status ) );
+		$this->assertFileExists( $path );
+
+		$this->assertSame( 202, $this->post( '/import/run' )->get_status() );
+		$this->drive_import();
+		$this->assertSame( 3, (int) wp_count_posts( 'perfdealer' )->publish );
+		$this->assertFileDoesNotExist( $path );
+	}
+
+	public function test_cancel_answers_null_when_idle_and_import_mid_run(): void {
+		$this->admin();
+		delete_option( 'perfdealer_job_import' );
+		$this->assertNull( $this->post( '/jobs/cancel' )->get_data()['cancelled'] );
+		$tmp = wp_tempnam( 'perfdealer-upload' );
+		copy( dirname( __DIR__ ) . '/fixtures/csv/rows-450.csv', $tmp );
+		$stored = $this->post( '/import', array(), array( 'file' => array( 'name' => 'r.csv', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => 1, 'type' => 'text/csv' ) ) )->get_data();
+		$this->post( '/import/dry-run', array( 'file' => $stored['file'], 'mapping' => $this->mapping( $stored['columns'] ) ) );
+		do_action( Jobs::HOOK, 'import' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertTrue( Jobs::is_running( 'import' ) );
+		$this->assertSame( 'import', $this->post( '/jobs/cancel' )->get_data()['cancelled'] );
+		$this->drive_import();
+		$this->assertFalse( Jobs::is_running( 'import' ) );
+	}
 }
