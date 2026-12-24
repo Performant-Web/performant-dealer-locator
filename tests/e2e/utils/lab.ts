@@ -20,7 +20,8 @@ export function lab( action: 'on' | 'off' ): void {
 	}
 	removeDealers();
 	testsCli( `rm -f ${ LOADER }` );
-	wpCli( 'option delete dllab_geocoder dllab_geocoder_calls' );
+	wpCli( 'option delete dllab_geocoder' );
+	wpCli( 'option delete dllab_geocoder_calls' );
 }
 
 /** What the recorded geocoder answers from now on. */
