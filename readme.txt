@@ -13,7 +13,7 @@ A dealer locator for manufacturers: import dealers from a CSV, and visitors find
 
 Performant Dealer Locator is in development and not yet released.
 
-The map uses Leaflet (BSD 2-Clause), bundled with the plugin and loaded from your site.
+The map uses Leaflet 1.9.4 (BSD 2-Clause), bundled with the plugin and loaded from your site. Its source: https://github.com/Leaflet/Leaflet/tree/v1.9.4
 
 == External services ==
 
