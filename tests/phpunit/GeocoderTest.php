@@ -194,4 +194,24 @@ class GeocoderTest extends WP_UnitTestCase {
 			)
 		);
 	}
+
+	public function test_normalise_trims_joins_spaces_and_lowers() {
+		$this->assertSame( 'montréal qc', Geocoder::normalise( "  MONTRÉAL \t\n QC " ) );
+	}
+
+	public function test_a_visitor_call_is_refused_instead_of_waiting() {
+		Geocoder::find( 'first', 'dealer' );
+		Clock::advance( 1.0 );
+		$this->assertSame( 'refused', Geocoder::find( 'second', 'visitor' )['code'] );
+		$this->assertCount( 1, $this->calls() );
+		$this->assertSame( array(), Clock::waits() );
+
+		Clock::advance( 1.0 );
+		$this->assertTrue( \Performant\DealerLocator\Core\Lock::acquire( Geocoder::LOCK, 0.0 ) );
+		$this->assertSame( 'refused', Geocoder::find( 'second', 'visitor' )['code'] );
+		\Performant\DealerLocator\Core\Lock::release( Geocoder::LOCK );
+		$this->assertTrue( Geocoder::find( 'second', 'visitor' )['found'] );
+		$this->assertCount( 2, $this->calls() );
+		$this->assertSame( array(), Clock::waits() );
+	}
 }

@@ -177,6 +177,17 @@ function search( {
 	return { items, total: items.length, fallback: false, found: true };
 }
 
+// Rule 6: ask the site's /geocode only when the owner allows it, rules 1 to 5 found nothing
+// and the query is 3 to 100 characters once its white space is tidied.
+function wantsGeocode( addressSearch, query, found ) {
+	const length = [
+		...String( query || '' )
+			.trim()
+			.replace( /\s+/g, ' ' ),
+	].length;
+	return !! addressSearch && ! found && length >= 3 && length <= 100;
+}
+
 function formatDistance( value, unit, lang ) {
 	const digits = value < 10 && value > 0 ? 1 : 0;
 	const number = new Intl.NumberFormat( lang || undefined, {
@@ -293,6 +304,7 @@ function init( root ) {
 		);
 	const show = ( ...nodes ) => region.replaceChildren( ...nodes );
 	let last = null;
+	let runs = 0;
 
 	const labels = config.labels;
 	form.hidden = false;
@@ -301,27 +313,50 @@ function init( root ) {
 		mapButton.hidden = true;
 	}
 
-	function render( data, query, origin ) {
-		const radius =
-			parseInt( form.elements.radius.value, 10 ) || config.radius;
+	function radiusValue() {
+		return parseInt( form.elements.radius.value, 10 ) || config.radius;
+	}
+
+	function find( data, query, origin ) {
 		const categories = Array.from(
 			form.querySelectorAll( 'input[name="categories[]"]:checked' )
 		).map( ( box ) => parseInt( box.value, 10 ) );
-		const lang = document.documentElement.lang;
-		const result = search( {
+		return search( {
 			dealers: data.dealers || [],
 			countries: data.countries,
 			query,
 			categories: categories.length ? categories : config.categories,
-			radius,
+			radius: radiusValue(),
 			unit: config.unit,
 			origin,
-			lang,
+			lang: document.documentElement.lang,
 		} );
+	}
+
+	// One request per pressed search; answers to `{ lat, lng }` or null on any miss or failure.
+	function geocode( query ) {
+		const url =
+			config.geocodeUrl +
+			( config.geocodeUrl.indexOf( '?' ) < 0 ? '?' : '&' ) +
+			'q=' +
+			encodeURIComponent( query );
+		return fetch( url, { credentials: 'omit' } )
+			.then( ( response ) => ( response.ok ? response.json() : null ) )
+			.then( ( answer ) =>
+				answer && answer.found
+					? { lat: Number( answer.lat ), lng: Number( answer.lng ) }
+					: null
+			)
+			.catch( () => null );
+	}
+
+	function render( data, query, origin ) {
+		const result = find( data, query, origin );
 		if ( ! result.found ) {
 			show( el( 'p', text( labels.not_found, query ) ) );
 			return;
 		}
+		const radius = radiusValue();
 		const shown = result.items.slice( 0, config.results );
 		const nodes = [];
 		if ( result.fallback ) {
@@ -363,8 +398,27 @@ function init( root ) {
 		} );
 	}
 
+	// A newer search started before the geocoder answers wins; the older answer is dropped.
+	function searchOrGeocode( data, query, ticket ) {
+		const found = find( data, query, null ).found;
+		if ( ! wantsGeocode( config.addressSearch, query, found ) ) {
+			render( data, query, null );
+			return;
+		}
+		region.setAttribute( 'aria-busy', 'true' );
+		geocode( query ).then( ( point ) => {
+			if ( ticket !== runs ) {
+				return;
+			}
+			region.removeAttribute( 'aria-busy' );
+			render( data, query, point );
+		} );
+	}
+
 	function run( action ) {
 		last = action;
+		const ticket = ++runs;
+		region.removeAttribute( 'aria-busy' );
 		show( el( 'p', labels.loading ) );
 		const here = action === 'locate' ? position() : Promise.resolve( null );
 		Promise.all( [
@@ -374,12 +428,17 @@ function init( root ) {
 			),
 			here,
 		] ).then( ( [ loaded, origin ] ) => {
+			if ( ticket !== runs ) {
+				return;
+			}
 			if ( ! loaded.data ) {
 				const retry = el( 'button', labels.retry, { type: 'button' } );
 				retry.addEventListener( 'click', () => run( last ) );
 				show( el( 'p', labels.load_failed ), retry );
 			} else if ( action === 'locate' && ! origin ) {
 				show( el( 'p', labels.no_location ) );
+			} else if ( action === 'search' ) {
+				searchOrGeocode( loaded.data, form.elements.q.value, ticket );
 			} else {
 				render( loaded.data, form.elements.q.value, origin );
 			}
@@ -412,6 +471,7 @@ if ( typeof module !== 'undefined' ) {
 		centre,
 		match,
 		search,
+		wantsGeocode,
 		formatDistance,
 	};
 }

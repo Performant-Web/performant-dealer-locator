@@ -95,6 +95,7 @@ final class Locator {
 			'categories'    => $limit,
 			'showMap'       => (string) ( $atts['show_map'] ?? 'button' ),
 			'addressSearch' => (bool) Settings::get( 'address_search' ),
+			'geocodeUrl'    => rest_url( 'performant-dealers/v1/geocode' ),
 			'directions'    => self::directions(),
 			'labels'        => $labels,
 		);

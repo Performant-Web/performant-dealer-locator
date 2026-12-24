@@ -18,7 +18,7 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 /**
- * GET /dealers (public, cached by ETag) and POST /dataset/rebuild (admin).
+ * GET /dealers (public, cached by ETag), GET /geocode (public while address search is on) and the admin routes.
  */
 final class Rest {
 
@@ -37,6 +37,7 @@ final class Rest {
 	 */
 	public static function register(): void {
 		Base::open( '/dealers', WP_REST_Server::READABLE, array( self::class, 'dealers' ) );
+		Base::open( '/geocode', WP_REST_Server::READABLE, array( self::class, 'geocode' ) );
 		Base::admin( '/dataset/rebuild', WP_REST_Server::CREATABLE, array( self::class, 'rebuild' ) );
 		Base::admin( '/export', WP_REST_Server::CREATABLE, array( self::class, 'start_export' ) );
 		Base::admin( '/export/file', WP_REST_Server::READABLE, array( self::class, 'export_file' ) );
@@ -264,6 +265,28 @@ final class Rest {
 			$fields[ $name ] = is_scalar( $value ) ? (string) $value : '';
 		}
 		return new WP_REST_Response( Geocoder::find_dealer( $fields ) );
+	}
+
+	/**
+	 * Visitor address search (F5 use 3): 404 while it is off, 400 for a bad length, 429 over the limits.
+	 * Public and without a nonce, so a cached page still works.
+	 *
+	 * @param WP_REST_Request $request Request with q.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function geocode( WP_REST_Request $request ) {
+		if ( ! Settings::get( 'address_search' ) ) {
+			return Base::error( 'address_search_off', __( 'Address search is off.', 'performant-dealer-locator' ), 404 );
+		}
+		$query  = $request->get_param( 'q' );
+		$result = Geocoder::visitor( is_scalar( $query ) ? (string) $query : '' );
+		if ( 'bad_query' === ( $result['refused'] ?? '' ) ) {
+			return Base::error( 'bad_query', __( 'Type between 3 and 100 characters.', 'performant-dealer-locator' ), 400, 'q' );
+		}
+		if ( isset( $result['refused'] ) ) {
+			return Base::error( 'busy', __( 'Address search is busy. Try again in a minute.', 'performant-dealer-locator' ), 429 );
+		}
+		return new WP_REST_Response( $result );
 	}
 
 	/**
