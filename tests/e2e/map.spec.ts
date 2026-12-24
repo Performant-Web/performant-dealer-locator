@@ -110,6 +110,17 @@ test.describe( 'Map', () => {
 		expect( log.filter( outside ) ).toHaveLength( 0 );
 		await expect( page.locator( '.leaflet-control-attribution' ) ).toContainText( 'OpenStreetMap' );
 
+		// The pin sits at the dealer's point: Leaflet's icon anchor (bottom centre) is the map centre at zoom 15.
+		const area = page.locator( '#perfdealer-picker' );
+		await expect.poll( async () => {
+			const m = ( await pin.boundingBox() )!;
+			const c = ( await area.boundingBox() )!;
+			return Math.max(
+				Math.abs( m.x + m.width / 2 - ( c.x + c.width / 2 ) ),
+				Math.abs( m.y + m.height - ( c.y + c.height / 2 ) )
+			);
+		} ).toBeLessThan( 3 );
+
 		const box = ( await pin.boundingBox() )!;
 		const x = box.x + box.width / 2;
 		const y = box.y + box.height / 2;
