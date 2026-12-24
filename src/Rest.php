@@ -34,7 +34,37 @@ final class Rest {
 	public static function register(): void {
 		Base::open( '/dealers', WP_REST_Server::READABLE, array( self::class, 'dealers' ) );
 		Base::admin( '/dataset/rebuild', WP_REST_Server::CREATABLE, array( self::class, 'rebuild' ) );
+		Base::admin( '/export', WP_REST_Server::CREATABLE, array( self::class, 'start_export' ) );
+		Base::admin( '/export/file', WP_REST_Server::READABLE, array( self::class, 'export_file' ) );
 		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
+	}
+
+	/**
+	 * Start the CSV export; 409 when busy, 500 when the folder can't be written.
+	 *
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function start_export() {
+		$started = Export::start();
+		return true === $started ? new WP_REST_Response( array( 'started' => true ), 202 ) : $started;
+	}
+
+	/**
+	 * The last export's download: the headers here, the bytes in serve_raw().
+	 *
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function export_file() {
+		$path = Export::downloadable();
+		if ( null === $path ) {
+			return Base::error( 'no_export', __( 'No export file is ready. Export again.', 'performant-dealer-locator' ), 404 );
+		}
+		$response = new WP_REST_Response( array( 'file' => $path ) );
+		$response->header( 'Content-Type', 'text/csv; charset=UTF-8' );
+		$response->header( 'Content-Disposition', 'attachment; filename="dealers-' . wp_date( 'Y-m-d' ) . '.csv"' );
+		$response->header( 'Cache-Control', 'no-store' );
+		$response->header( 'X-Content-Type-Options', 'nosniff' );
+		return $response;
 	}
 
 	/**
@@ -89,6 +119,14 @@ final class Rest {
 	 * @return bool
 	 */
 	public static function serve_raw( $served, $result, $request ) {
+		if ( ! $served && '/' . Base::NAMESPACE . '/export/file' === $request->get_route() && 200 === $result->get_status() ) {
+			$path = (string) ( (array) $result->get_data() )['file'];
+			foreach ( $result->get_headers() as $name => $value ) {
+				header( $name . ': ' . $value );
+			}
+			readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			return true;
+		}
 		if ( $served || '/' . Base::NAMESPACE . '/dealers' !== $request->get_route() || ! is_string( $result->get_data() ) ) {
 			return $served;
 		}
