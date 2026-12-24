@@ -171,9 +171,17 @@ final class Lifecycle {
 	 */
 	public static function deactivate( $network_wide = false ): void {
 		if ( $network_wide && is_multisite() ) {
-			self::for_each_site( array( self::class, 'clear_files' ) );
+			self::for_each_site( array( self::class, 'deactivate_site' ) );
 			return;
 		}
+		self::deactivate_site();
+	}
+
+	/**
+	 * Deactivate the current site: stop scheduled job batches (their state stays) and delete the files.
+	 */
+	private static function deactivate_site(): void {
+		Core\Jobs::unschedule_all();
 		self::clear_files();
 	}
 
@@ -249,6 +257,7 @@ final class Lifecycle {
 		// phpcs:enable
 		wp_cache_flush();
 
+		Core\Jobs::unschedule_all();
 		foreach ( array_keys( self::cron_hooks() ) as $hook ) {
 			wp_unschedule_hook( $hook );
 		}

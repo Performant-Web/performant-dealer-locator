@@ -33,6 +33,7 @@ final class Plugin {
 			Admin\DealerEditor::init();
 		}
 
+		Core\Jobs::init();
 		Lifecycle::register_hooks();
 
 		/**
