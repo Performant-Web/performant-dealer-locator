@@ -336,9 +336,14 @@ let mapPromise = null;
 
 function loadScript( src ) {
 	return new Promise( ( resolve, reject ) => {
-		const script = document.createElement( 'script' );
 		// Only an http(s) address from the page's own config is ever loaded as a script.
-		script.src = safeUrl( src );
+		const url = new URL( src, document.baseURI );
+		if ( ! /^https?:$/.test( url.protocol ) ) {
+			reject( new Error( 'bad address' ) );
+			return;
+		}
+		const script = document.createElement( 'script' );
+		script.src = url.href;
 		script.onload = resolve;
 		script.onerror = reject;
 		document.head.appendChild( script );
