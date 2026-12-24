@@ -1,7 +1,7 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { setPluginStatus } from './utils/main-flow';
 import { removeDealers, seedDealers } from './utils/lab';
-import { runDueCron, wpCli } from './utils/debug-log';
+import { wpCli } from './utils/debug-log';
 
 // The locator on a page (SPEC F7, F4): block, shortcode, two on a page, no JavaScript.
 test.describe( 'Locator on a page', () => {
@@ -10,10 +10,14 @@ test.describe( 'Locator on a page', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await setPluginStatus( requestUtils, 'active' );
 		seedDealers( 'small' );
-		// The data is built by a job in batches: run due jobs until it exists.
-		for ( let i = 0; i < 10 && ! wpCli( 'option get perfdealer_dataset' ).includes( '"name"' ); i++ ) {
-			runDueCron();
-		}
+		// Run the data build to the end, so the page's list does not depend on cron timing.
+		const build = [
+			'use Performant\\DealerLocator\\Core\\Jobs; use Performant\\DealerLocator\\Dataset;',
+			'if ( ! Jobs::is_running( "dataset" ) ) { Dataset::start(); }',
+			'$g = 0; while ( Jobs::is_running( "dataset" ) && ++$g < 30 ) { do_action( "perfdealer_job_run", "dataset" ); }',
+		].join( ' ' );
+		wpCli( `eval '${ build }'` );
+		expect( wpCli( 'option get perfdealer_dataset' ) ).toContain( '"name"' );
 		const make = async ( title: string, content: string ) => {
 			const post = await requestUtils.rest( {
 				method: 'POST',
