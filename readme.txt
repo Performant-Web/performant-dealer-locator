@@ -26,5 +26,6 @@ Turns an address into a location. The address is sent when the owner clicks "Loo
 == Changelog ==
 
 = 0.1.0 =
+* New: CSV import runs in batches (matching by key, then name and postcode), with a dry run first.
 * In development.
 * New: the Dealer Locator block and the `[performant_dealer_locator]` shortcode, with a no-JavaScript dealer list.
