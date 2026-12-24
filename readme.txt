@@ -15,13 +15,22 @@ Performant Dealer Locator is in development and not yet released.
 
 == External services ==
 
-This plugin contacts OpenStreetMap services only when a visitor or the site owner asks, and the site owner can change both addresses in the settings.
+This plugin contacts OpenStreetMap services only when a visitor or the site owner asks. Nothing is ever sent to us. The site owner can change both addresses below in the settings.
 
-= OpenStreetMap map tiles (tile.openstreetmap.org) =
-Draws the map. The visitor's browser asks for map tiles after the visitor chooses "Show map" (or on page load if the owner chose to show the map with the page). The request carries the tile position and the visitor's IP address. [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/), [copyright](https://www.openstreetmap.org/copyright) (www.openstreetmap.org).
+= Requests made by the site: Nominatim geocoder (nominatim.openstreetmap.org) =
+Turns an address into a location. The site itself sends the request to the geocoder's address, in three cases:
 
-= Nominatim geocoder (nominatim.openstreetmap.org) =
-Turns an address into a location. The address is sent when the owner clicks "Look up" on a dealer, or when a visitor searches by address (if the owner turned that on). [Usage policy](https://operations.osmfoundation.org/policies/nominatim/), [privacy policy](https://osmfoundation.org/wiki/Privacy_Policy).
+* "Find on map": one dealer's address, when the owner presses it.
+* "Look up missing locations": up to 100 dealer addresses, when the owner presses it.
+* Visitor address search, only while the owner has "Let visitors search by address" on: the place name the visitor typed. The site sends it, so the geocoder sees the site's address and not the visitor's.
+
+[Usage policy](https://operations.osmfoundation.org/policies/nominatim/), [privacy policy](https://osmfoundation.org/wiki/Privacy_Policy).
+
+= Requests made by a browser: OpenStreetMap map tiles (tile.openstreetmap.org) =
+Draws the map. A browser asks the tile address for map tiles when a visitor presses "Show map", when the owner presses "Place on map" in the dealer editor, or, with "Show the map with the page" on, when the locator scrolls into view. The tile provider sees that browser's IP address and the page it came from. [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/), [copyright](https://www.openstreetmap.org/copyright) (www.openstreetmap.org).
+
+= Directions link (www.openstreetmap.org) =
+The "Directions" link on a dealer opens openstreetmap.org only when the visitor presses it.
 
 == Changelog ==
 
@@ -31,4 +40,5 @@ Turns an address into a location. The address is sent when the owner clicks "Loo
 * New: a daily clean-up deletes import and export files older than 24 hours and geocode cache rows older than 90 days.
 * New: the Import and export tab on the Dealer Locator screen: upload, column mapping, dry-run report, import with progress and Cancel, and export with a download link.
 * In development.
+* Fix: the External services section now lists each request the site or a browser makes, with its host, what is sent and when.
 * New: the Dealer Locator block and the `[performant_dealer_locator]` shortcode, with a no-JavaScript dealer list.
