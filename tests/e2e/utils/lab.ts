@@ -22,6 +22,15 @@ export function lab( action: 'on' | 'off' ): void {
 	testsCli( `rm -f ${ LOADER }` );
 	wpCli( 'option delete dllab_geocoder' );
 	wpCli( 'option delete dllab_geocoder_calls' );
+	assertNoLabOptions();
+}
+
+/** wpCli ignores failures (`|| true`), so prove the teardown: testsCli throws on a non-zero exit. */
+function assertNoLabOptions(): void {
+	const left = testsCli( "wp option list --search='dllab_geocoder*' --field=option_name" ).trim();
+	if ( left ) {
+		throw new Error( `lab('off') left options behind: ${ left.split( /\s+/ ).join( ', ' ) }` );
+	}
 }
 
 /** What the recorded geocoder answers from now on. */
