@@ -63,6 +63,10 @@ final class Lifecycle {
 		if ( self::ensure_table() ) {
 			update_option( self::DB_VERSION_OPTION, (string) self::SCHEMA_VERSION, true );
 		}
+		// A reinstall with "Keep data": dealers exist but the public data is gone (SPEC §14).
+		if ( '' === Dataset::get() && Dataset::has_dealers() ) {
+			Dataset::start();
+		}
 	}
 
 	/**

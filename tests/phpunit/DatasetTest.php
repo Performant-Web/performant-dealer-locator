@@ -1,0 +1,234 @@
+<?php
+/**
+ * Dataset: the public data and its triggers.
+ *
+ * @package Performant\DealerLocator
+ */
+
+// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+namespace Performant\DealerLocator\Tests;
+
+use Performant\DealerLocator\Core\Jobs;
+use Performant\DealerLocator\Dataset;
+use Performant\DealerLocator\Lifecycle;
+use WP_UnitTestCase;
+
+/**
+ * Covers Dataset.
+ */
+class DatasetTest extends WP_UnitTestCase {
+
+	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'categories' );
+
+	public function set_up(): void {
+		parent::set_up();
+		delete_option( 'perfdealer_job_dataset' );
+		delete_option( Dataset::OPTION );
+		delete_option( Dataset::VERSION_OPTION );
+		delete_option( Lifecycle::STATE_OPTION );
+		wp_unschedule_hook( Jobs::HOOK );
+		Dataset::batch_began();
+	}
+
+	/**
+	 * Create a dealer.
+	 *
+	 * @param array<string,mixed> $meta   Meta without the prefix.
+	 * @param array<string,mixed> $post   Post args.
+	 */
+	private function dealer( array $meta = array(), array $post = array() ): int {
+		$id = self::factory()->post->create( array_merge( array( 'post_type' => 'perfdealer', 'post_title' => 'Dealer' ), $post ) );
+		foreach ( $meta as $key => $value ) {
+			update_post_meta( $id, '_perfdealer_' . $key, $value );
+		}
+		return $id;
+	}
+
+	/** Run every batch of the job to the end. */
+	private function build(): array {
+		if ( ! Jobs::is_running( 'dataset' ) ) {
+			Dataset::start();
+		}
+		$guard = 0;
+		while ( Jobs::is_running( 'dataset' ) && ++$guard < 20 ) {
+			do_action( 'perfdealer_job_run', 'dataset' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		}
+		return (array) json_decode( Dataset::get(), true );
+	}
+
+	public function test_only_public_fields_reach_the_data(): void {
+		$cat = self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category', 'name' => 'Shops' ) );
+		$id  = $this->dealer(
+			array(
+				'address1'      => '1 Main St',
+				'city'          => 'Ottawa',
+				'country'       => 'CA',
+				'lat'           => 45.4,
+				'lng'           => -75.7,
+				'phone'         => '555',
+				'email'         => 'pub@example.com',
+				'show_email'    => 0,
+				'private_email' => 'secret@example.com',
+				'private_notes' => 'hush',
+				'key'           => 'k1',
+				'geo'           => 'manual',
+				'website'       => 'https://example.com',
+				'hours'         => 'Mon-Fri',
+			),
+			array( 'post_title' => 'A &amp; B' )
+		);
+		wp_set_object_terms( $id, array( $cat ), 'perfdealer_category' );
+		$data   = $this->build();
+		$dealer = $data['dealers'][0];
+
+		$this->assertSame( array(), array_diff( array_keys( $dealer ), self::WHITELIST ) );
+		$this->assertSame( '555', $dealer['phone'] );
+		$this->assertArrayNotHasKey( 'email', $dealer );
+		$this->assertSame( 'A & B', $dealer['name'] );
+		$this->assertSame( 45.4, $dealer['lat'] );
+		$this->assertSame( array( $cat ), $dealer['categories'] );
+		$this->assertSame( array( array( 'id' => $cat, 'name' => 'Shops' ) ), $data['categories'] );
+		$this->assertArrayHasKey( 'CA', $data['countries'] );
+		$this->assertSame( Dataset::version(), $data['version'] );
+		$this->assertStringNotContainsString( 'secret@example.com', Dataset::get() );
+		$this->assertStringNotContainsString( 'hush', Dataset::get() );
+	}
+
+	public function test_a_latitude_alone_publishes_neither_coordinate(): void {
+		$this->dealer( array( 'lat' => 45.4 ) );
+		$dealer = $this->build()['dealers'][0];
+		$this->assertArrayNotHasKey( 'lat', $dealer );
+		$this->assertArrayNotHasKey( 'lng', $dealer );
+	}
+
+	public function test_the_filter_can_remove_but_never_add(): void {
+		$this->dealer( array( 'phone' => '555', 'private_notes' => 'hush' ) );
+		add_filter( 'perfdealer_public_fields', static fn( $f ) => array_merge( array_diff( $f, array( 'phone' ) ), array( 'private_notes' ) ) );
+		$dealer = $this->build()['dealers'][0];
+		$this->assertArrayNotHasKey( 'phone', $dealer );
+		$this->assertArrayNotHasKey( 'private_notes', $dealer );
+	}
+
+	public function test_drafts_and_trashed_are_absent_and_lists_follow_use(): void {
+		$unused = self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category', 'name' => 'Unused' ) );
+		$draft  = $this->dealer( array( 'country' => 'FR' ), array( 'post_status' => 'draft' ) );
+		wp_set_object_terms( $draft, array( $unused ), 'perfdealer_category' );
+		$this->dealer( array( 'country' => 'CA' ) );
+		$data = $this->build();
+		$this->assertCount( 1, $data['dealers'] );
+		$this->assertSame( array( 'CA' ), array_keys( $data['countries'] ) );
+		$this->assertSame( array(), $data['categories'] );
+	}
+
+	public function test_trashing_changes_the_version_and_a_no_op_rebuild_keeps_it(): void {
+		$a = $this->dealer( array(), array( 'post_title' => 'A' ) );
+		$this->dealer( array(), array( 'post_title' => 'B' ) );
+		$this->build();
+		$v1 = Dataset::version();
+		$this->build();
+		$this->assertSame( $v1, Dataset::version() );
+
+		wp_trash_post( $a );
+		$data = $this->build();
+		$this->assertNotSame( $v1, Dataset::version() );
+		$this->assertSame( array( 'B' ), array_column( $data['dealers'], 'name' ) );
+	}
+
+	public function test_a_change_during_a_build_triggers_exactly_one_more(): void {
+		$built = 0;
+		add_action(
+			'perfdealer_dataset_built',
+			function () use ( &$built ) {
+				++$built;
+			}
+		);
+		$this->dealer();
+		Dataset::start();
+		do_action( 'perfdealer_job_run', 'dataset' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+		$this->assertSame( 1, $built );
+
+		Dataset::start();
+		Dataset::batch_began();
+		Dataset::changed();
+		Dataset::changed();
+		$this->assertTrue( (bool) Dataset::state( 'dataset_dirty' ) );
+		do_action( 'perfdealer_job_run', 'dataset' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertTrue( Jobs::is_running( 'dataset' ), 'the follow-up build started' );
+		$this->assertSame( 2, $built );
+		do_action( 'perfdealer_job_run', 'dataset' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertSame( 3, $built );
+		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+		$this->assertEmpty( Dataset::state( 'dataset_dirty' ) );
+	}
+
+	public function test_paused_saves_start_nothing_and_resume_starts_one(): void {
+		Dataset::pause();
+		$this->dealer();
+		$this->dealer();
+		$this->dealer();
+		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+		Dataset::resume();
+		$this->assertTrue( Jobs::is_running( 'dataset' ) );
+	}
+
+	public function test_saving_a_dealer_is_cheap_and_starts_one_build(): void {
+		$id = $this->dealer( array( 'city' => 'Ottawa' ) );
+		$this->build();
+		Dataset::batch_began();
+		$http = 0;
+		add_filter(
+			'pre_http_request',
+			static function () use ( &$http ) {
+				++$http;
+				return new \WP_Error( 'no' );
+			}
+		);
+		$scheduled = 0;
+		add_filter(
+			'schedule_event',
+			static function ( $event ) use ( &$scheduled ) {
+				if ( is_object( $event ) && Jobs::HOOK === $event->hook ) {
+					++$scheduled;
+				}
+				return $event;
+			}
+		);
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		}
+		$wpdb->queries = array();
+		wp_update_post( array( 'ID' => $id, 'post_title' => 'Renamed' ) );
+		update_post_meta( $id, '_perfdealer_city', 'Hull' );
+
+		$ours = 0;
+		foreach ( $wpdb->queries as $query ) {
+			$caller = (string) $query[2];
+			$pos    = strrpos( $caller, 'Performant\\DealerLocator\\' );
+			if ( false === $pos ) {
+				continue;
+			}
+			$tail = substr( $caller, $pos );
+			if ( ! preg_match( '/(wp_insert_post|wp_update_post|[a-z_]*post_meta|[a-z_]*object_terms|[a-z_]*_metadata|wp_cache_|WP_Query)/', $tail ) ) {
+				++$ours;
+			}
+		}
+		$this->assertLessThanOrEqual( 6, $ours );
+		$this->assertSame( 0, $http );
+		$this->assertSame( 1, $scheduled );
+		$this->assertTrue( Jobs::is_running( 'dataset' ) );
+	}
+
+	public function test_activation_starts_a_build_only_when_data_is_missing(): void {
+		$this->dealer();
+		Lifecycle::activate();
+		$this->assertTrue( Jobs::is_running( 'dataset' ) );
+
+		$this->build();
+		delete_option( 'perfdealer_job_dataset' );
+		Lifecycle::activate();
+		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+	}
+}
