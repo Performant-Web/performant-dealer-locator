@@ -92,4 +92,40 @@ test.describe( 'Map', () => {
 		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
 		await expect( page.locator( '.perfdealer-results li' ).first() ).toBeVisible();
 	} );
+
+	test( "the editor's Place on map loads on the press, and dragging the pin writes the fields and saves manual", async ( { admin, page } ) => {
+		settings( tileUrl( HOME ), false );
+		const id = wpCli( 'post list --post_type=perfdealer --meta_key=_perfdealer_lat --posts_per_page=1 --orderby=ID --order=ASC --format=ids' ).trim().split( /\s+/ )[ 0 ];
+		const log = requestLog( page );
+		await admin.visitAdminPage( 'post.php', `post=${ id }&action=edit` );
+		expect( log.filter( ( r ) => /leaflet|map\.js|dllab-tiles/i.test( r.url ) ) ).toHaveLength( 0 );
+		const lat = page.locator( '#perfdealer_lat' );
+		const lng = page.locator( '#perfdealer_lng' );
+		const before = [ await lat.inputValue(), await lng.inputValue() ];
+
+		await page.getByRole( 'button', { name: 'Place on map' } ).click();
+		const pin = page.locator( '.leaflet-marker-icon' );
+		await expect( pin ).toBeVisible();
+		await expect.poll( () => log.filter( ( r ) => r.url.includes( '/dllab-tiles/' ) ).length ).toBeGreaterThan( 0 );
+		expect( log.filter( outside ) ).toHaveLength( 0 );
+		await expect( page.locator( '.leaflet-control-attribution' ) ).toContainText( 'OpenStreetMap' );
+
+		const box = ( await pin.boundingBox() )!;
+		const x = box.x + box.width / 2;
+		const y = box.y + box.height / 2;
+		await page.mouse.move( x, y );
+		await page.mouse.down();
+		await page.mouse.move( x + 40, y + 30, { steps: 8 } );
+		await page.mouse.up();
+		await expect( lat ).not.toHaveValue( before[ 0 ] );
+		await expect( lat ).toHaveValue( /^-?\d+\.\d{1,6}$/ );
+		await expect( lng ).toHaveValue( /^-?\d+\.\d{1,6}$/ );
+		const [ la, ln ] = [ await lat.inputValue(), await lng.inputValue() ];
+
+		await page.getByRole( 'button', { name: 'Update' } ).click();
+		await expect( page.locator( '#message' ) ).toBeVisible();
+		expect( wpCli( `post meta get ${ id } _perfdealer_geo` ).trim() ).toBe( 'manual' );
+		expect( wpCli( `post meta get ${ id } _perfdealer_lat` ).trim() ).toBe( la );
+		expect( wpCli( `post meta get ${ id } _perfdealer_lng` ).trim() ).toBe( ln );
+	} );
 } );

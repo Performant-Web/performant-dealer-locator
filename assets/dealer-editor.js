@@ -1,4 +1,4 @@
-/* The dealer editor's "Find on map": one geocoder lookup per click, through POST /geocode-dealer. Vanilla JS, no build. */
+/* The dealer editor: "Find on map" (one geocoder lookup per click, through POST /geocode-dealer) and "Place on map" (the picker, loaded on its press). Vanilla JS, no build. */
 ( function () {
 	var button = document.getElementById( 'perfdealer-find-on-map' );
 	var status = document.getElementById( 'perfdealer-find-status' );
@@ -45,5 +45,111 @@
 			.then( function () {
 				button.disabled = false;
 			} );
+	} );
+}() );
+
+// "Place on map": Leaflet and map.js load only on the press, so the admin contacts no tile host before it.
+( function () {
+	var button = document.getElementById( 'perfdealer-place-on-map' );
+	var area = document.getElementById( 'perfdealer-picker' );
+	var status = document.getElementById( 'perfdealer-picker-status' );
+	var lat = document.getElementById( 'perfdealer_lat' );
+	var lng = document.getElementById( 'perfdealer_lng' );
+	var config = window.perfdealerEditor;
+	if ( ! button || ! area || ! status || ! lat || ! lng || ! config ) {
+		return;
+	}
+	var loading = null;
+	var picker = null;
+
+	function loadScript( src ) {
+		return new Promise( function ( resolve, reject ) {
+			var script = document.createElement( 'script' );
+			script.src = src;
+			script.onload = resolve;
+			script.onerror = reject;
+			document.head.appendChild( script );
+		} );
+	}
+
+	function load() {
+		if ( ! loading ) {
+			var css = document.createElement( 'link' );
+			css.rel = 'stylesheet';
+			css.href = config.leafletCss;
+			document.head.appendChild( css );
+			loading = loadScript( config.leafletJs )
+				.then( function () {
+					return loadScript( config.mapJs );
+				} )
+				.catch( function ( error ) {
+					loading = null;
+					throw error;
+				} );
+		}
+		return loading;
+	}
+
+	function number( el, limit ) {
+		var text = el.value.trim();
+		var n = Number( text );
+		return text !== '' && isFinite( n ) && Math.abs( n ) <= limit ? n : null;
+	}
+
+	var writing = false;
+
+	function write( el, value ) {
+		writing = true;
+		el.value = String( value );
+		el.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		el.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		writing = false;
+	}
+
+	function fail() {
+		status.textContent = config.labels.error;
+	}
+
+	function typed() {
+		var a = number( lat, 90 );
+		var b = number( lng, 180 );
+		if ( ! writing && picker && a !== null && b !== null ) {
+			picker.move( a, b );
+		}
+	}
+
+	button.addEventListener( 'click', function () {
+		area.hidden = false;
+		if ( picker ) {
+			return;
+		}
+		var a = number( lat, 90 );
+		var b = number( lng, 180 );
+		var has = a !== null && b !== null;
+		status.textContent = has ? '' : config.labels.hint;
+		load()
+			.then( function () {
+				if ( picker ) {
+					return;
+				}
+				picker = window.perfdealerMap.picker( area, {
+					tileUrl: config.tileUrl,
+					tileAttribution: config.tileAttribution,
+					tileAttributionUrl: config.tileAttributionUrl,
+					lat: has ? a : null,
+					lng: has ? b : null,
+					onError: fail,
+					onPick: function ( la, ln ) {
+						status.textContent = '';
+						write( lat, la );
+						write( lng, ln );
+					},
+				} );
+			} )
+			.catch( fail );
+	} );
+
+	[ lat, lng ].forEach( function ( el ) {
+		el.addEventListener( 'input', typed );
 	} );
 }() );

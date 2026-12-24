@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Admin;
 
+use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\DealerType;
 use Performant\DealerLocator\Plugin;
@@ -47,6 +48,28 @@ final class DealerEditor {
 			return;
 		}
 		wp_enqueue_script( 'perfdealer-dealer-editor', plugins_url( 'assets/dealer-editor.js', PERFDEALER_FILE ), array( 'wp-api-fetch' ), PERFDEALER_VERSION, true );
+		wp_add_inline_script( 'perfdealer-dealer-editor', 'window.perfdealerEditor = ' . wp_json_encode( self::picker_config() ) . ';', 'before' );
+	}
+
+	/**
+	 * What the "Place on map" button loads on its press (Leaflet, map.js and the tile address). Nothing loads before.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function picker_config(): array {
+		$asset = static fn( string $path ): string => add_query_arg( 'ver', PERFDEALER_VERSION, plugins_url( $path, PERFDEALER_FILE ) );
+		return array(
+			'leafletJs'          => $asset( 'assets/vendor/leaflet/leaflet.js' ),
+			'leafletCss'         => $asset( 'assets/vendor/leaflet/leaflet.css' ),
+			'mapJs'              => $asset( 'assets/map.js' ),
+			'tileUrl'            => (string) Settings::get( 'tile_url' ),
+			'tileAttribution'    => (string) Settings::get( 'tile_attribution' ),
+			'tileAttributionUrl' => (string) Settings::get( 'tile_attribution_url' ),
+			'labels'             => array(
+				'hint'  => __( 'Click the map to place the dealer', 'performant-dealer-locator' ),
+				'error' => __( 'The map could not be loaded.', 'performant-dealer-locator' ),
+			),
+		);
 	}
 
 	/**
@@ -114,8 +137,11 @@ final class DealerEditor {
 	private static function find_row(): void {
 		echo '<tr><th scope="row"></th><td>';
 		echo '<button type="button" class="button" id="perfdealer-find-on-map">' . esc_html__( 'Find on map', 'performant-dealer-locator' ) . '</button>';
+		echo ' <button type="button" class="button" id="perfdealer-place-on-map">' . esc_html__( 'Place on map', 'performant-dealer-locator' ) . '</button>';
 		echo '<input type="hidden" id="perfdealer_geo_source" name="perfdealer_geo_source" value="">';
 		echo '<p id="perfdealer-find-status" role="status"></p>';
+		echo '<div class="perfdealer-picker" id="perfdealer-picker" style="height:20rem" hidden></div>';
+		echo '<p id="perfdealer-picker-status" role="status"></p>';
 		echo '</td></tr>';
 	}
 
