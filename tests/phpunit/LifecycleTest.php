@@ -1,0 +1,256 @@
+<?php
+/**
+ * Lifecycle: activation, upgrade, deactivation, uninstall.
+ *
+ * @package Performant\DealerLocator
+ */
+
+namespace Performant\DealerLocator\Tests;
+
+use Performant\DealerLocator\Lifecycle;
+use WP_UnitTestCase;
+
+/**
+ * Covers Lifecycle.
+ */
+class LifecycleTest extends WP_UnitTestCase {
+
+	private function table_exists(): bool {
+		return self::has_table( Lifecycle::table_name() );
+	}
+
+	private static function has_table( string $table ): bool {
+		global $wpdb;
+		$old    = $wpdb->suppress_errors( true );
+		$exists = false !== $wpdb->query( "SHOW COLUMNS FROM `{$table}`" ); // phpcs:ignore WordPress.DB
+		$wpdb->suppress_errors( $old );
+		return $exists;
+	}
+
+	private function drop_table(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table_name() . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	private function folder(): string {
+		$uploads = wp_upload_dir( null, false );
+		return $uploads['basedir'] . '/performant-dealer-locator';
+	}
+
+	private function plant_files(): void {
+		wp_mkdir_p( $this->folder() );
+		file_put_contents( $this->folder() . '/index.php', '<?php // Silence.' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		file_put_contents( $this->folder() . '/export.csv', 'a,b' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+
+	public function test_activate_creates_table_and_version() {
+		global $wpdb;
+		$this->drop_table();
+		delete_option( 'perfdealer_db_version' );
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$requests ) {
+				++$requests;
+				return $pre;
+			}
+		);
+
+		Lifecycle::activate();
+
+		$this->assertTrue( $this->table_exists() );
+		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( 0, $requests );
+		$columns = $wpdb->get_col( 'SHOW COLUMNS FROM `' . Lifecycle::table_name() . '`' ); // phpcs:ignore WordPress.DB
+		$this->assertSame( array( 'id', 'query_hash', 'query', 'found', 'lat', 'lng', 'created' ), $columns );
+		$indexes = $wpdb->get_results( 'SHOW INDEX FROM `' . Lifecycle::table_name() . '`', ARRAY_A ); // phpcs:ignore WordPress.DB
+		$unique  = array();
+		foreach ( $indexes as $index ) {
+			$unique[ $index['Column_name'] ] = (int) $index['Non_unique'];
+		}
+		$this->assertSame( 0, $unique['query_hash'] );
+		$this->assertSame( 1, $unique['created'] );
+	}
+
+	public function test_repeat_activation_and_upgrade_change_nothing() {
+		Lifecycle::activate();
+		Lifecycle::activate();
+		Lifecycle::maybe_upgrade();
+		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		$this->assertTrue( $this->table_exists() );
+	}
+
+	public function test_maybe_upgrade_creates_a_missing_table() {
+		$this->drop_table();
+		delete_option( 'perfdealer_db_version' );
+		Lifecycle::maybe_upgrade();
+		$this->assertTrue( $this->table_exists() );
+		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+	}
+
+	public function test_ensure_table_recreates_and_clears_the_error() {
+		update_option( 'perfdealer_state', array( 'table_error' => 'old' ), false );
+		$this->drop_table();
+		$this->assertTrue( Lifecycle::ensure_table() );
+		$this->assertTrue( $this->table_exists() );
+		$this->assertArrayNotHasKey( 'table_error', get_option( 'perfdealer_state' ) );
+	}
+
+	public function test_ensure_table_records_the_failure() {
+		$this->drop_table();
+		$reject = static function ( $query ) {
+			return false !== stripos( $query, 'CREATE' ) ? '' : $query;
+		};
+		add_filter( 'query', $reject, 99 );
+		$this->assertFalse( Lifecycle::ensure_table() );
+		remove_filter( 'query', $reject, 99 );
+		$state = get_option( 'perfdealer_state' );
+		$this->assertNotEmpty( $state['table_error'] );
+	}
+
+	public function test_deactivate_clears_files_and_keeps_the_rest() {
+		Lifecycle::activate();
+		$this->plant_files();
+		update_option( 'perfdealer_keep_data', '1' );
+
+		Lifecycle::deactivate();
+
+		$this->assertFileDoesNotExist( $this->folder() . '/export.csv' );
+		$this->assertFileExists( $this->folder() . '/index.php' );
+		$this->assertSame( '1', get_option( 'perfdealer_keep_data' ) );
+		$this->assertTrue( $this->table_exists() );
+	}
+
+	public function test_deactivate_without_a_folder_is_fine() {
+		Lifecycle::deactivate();
+		Lifecycle::deactivate();
+		$this->assertTrue( true );
+	}
+
+	/**
+	 * Plant two dealers with meta, a category and an option.
+	 *
+	 * @return array{0:int[],1:int}
+	 */
+	private function make_data(): array {
+		global $wpdb;
+		$posts = array();
+		foreach ( array( 'One', 'Two' ) as $title ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'  => 'perfdealer',
+					'post_title' => $title,
+				)
+			);
+			update_post_meta( $id, 'perfdealer_city', 'Town' );
+			$posts[] = $id;
+		}
+		$term_id = $this->insert_category();
+		$tt_id   = $this->insert_row(
+			$wpdb->term_taxonomy,
+			array(
+				'term_id'     => $term_id,
+				'taxonomy'    => 'perfdealer_category',
+				'description' => '',
+				'parent'      => 0,
+				'count'       => 0,
+			)
+		);
+		$this->insert_row(
+			$wpdb->term_relationships,
+			array(
+				'object_id'        => $posts[0],
+				'term_taxonomy_id' => $tt_id,
+			)
+		);
+		update_option( 'perfdealer_something', 'x' );
+		Lifecycle::activate();
+		$this->plant_files();
+		return array( $posts, $term_id );
+	}
+
+	private function insert_category(): int {
+		global $wpdb;
+		return $this->insert_row(
+			$wpdb->terms,
+			array(
+				'name'       => 'Cat',
+				'slug'       => 'cat-x',
+				'term_group' => 0,
+			)
+		);
+	}
+
+	private function insert_row( string $table, array $row ): int {
+		global $wpdb;
+		$wpdb->insert( $table, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (int) $wpdb->insert_id;
+	}
+
+	private function count_rows( string $sql ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $sql ); // phpcs:ignore WordPress.DB
+	}
+
+	public function test_uninstall_leaves_nothing() {
+		global $wpdb;
+		list( $posts, $term_id ) = $this->make_data();
+
+		Lifecycle::uninstall();
+
+		$this->assertSame( 0, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'perfdealer'" ) );
+		$this->assertSame( 0, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id IN (" . implode( ',', $posts ) . ')' ) );
+		$this->assertSame( 0, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->terms} WHERE term_id = {$term_id}" ) );
+		$this->assertSame( 0, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'perfdealer_category'" ) );
+		$this->assertSame( 0, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE 'perfdealer\\_%'" ) );
+		$this->assertFalse( $this->table_exists() );
+		$this->assertDirectoryDoesNotExist( $this->folder() );
+	}
+
+	public function test_uninstall_keeps_data_when_asked() {
+		global $wpdb;
+		list( $posts, $term_id ) = $this->make_data();
+		update_option( 'perfdealer_keep_data', '1' );
+
+		Lifecycle::uninstall();
+
+		$this->assertSame( 2, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'perfdealer'" ) );
+		$this->assertSame( 2, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id IN (" . implode( ',', $posts ) . ')' ) );
+		$this->assertSame( 1, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->terms} WHERE term_id = {$term_id}" ) );
+		$this->assertSame( 0, $this->count_rows( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE 'perfdealer\\_%'" ) );
+		$this->assertFalse( $this->table_exists() );
+	}
+
+	public function test_new_and_deleted_sites_get_and_lose_their_table() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$site_id = self::factory()->blog->create();
+		switch_to_blog( $site_id );
+		$table = Lifecycle::table_name();
+		$this->assertTrue( self::has_table( $table ) );
+		$this->assertSame( '1', get_option( 'perfdealer_db_version' ) );
+		restore_current_blog();
+
+		Lifecycle::on_deleted_site( get_site( $site_id ) );
+		$this->assertFalse( self::has_table( $table ) );
+	}
+
+	public function test_uninstall_cleans_every_site() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$site_id = self::factory()->blog->create();
+		switch_to_blog( $site_id );
+		update_option( 'perfdealer_something', 'x' );
+		$table = Lifecycle::table_name();
+		restore_current_blog();
+
+		Lifecycle::uninstall();
+
+		switch_to_blog( $site_id );
+		$this->assertFalse( get_option( 'perfdealer_something' ) );
+		$this->assertFalse( self::has_table( $table ) );
+		restore_current_blog();
+	}
+}

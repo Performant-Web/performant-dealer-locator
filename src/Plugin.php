@@ -33,6 +33,8 @@ final class Plugin {
 			Admin\DealerEditor::init();
 		}
 
+		Lifecycle::register_hooks();
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
