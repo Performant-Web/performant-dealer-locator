@@ -34,6 +34,7 @@ final class Plugin {
 		}
 
 		Core\Jobs::init();
+		Dataset::init();
 		Lifecycle::register_hooks();
 
 		/**

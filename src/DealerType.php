@@ -411,7 +411,7 @@ final class DealerType {
 	 * Published dealers.
 	 */
 	public static function published_count(): int {
-		return (int) wp_count_posts( self::POST_TYPE )->publish;
+		return (int) ( wp_count_posts( self::POST_TYPE )->publish ?? 0 );
 	}
 
 	/**
