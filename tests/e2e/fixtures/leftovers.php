@@ -4,8 +4,8 @@
  * `wp eval-file <this file>`, with the plugin inactive or uninstalled: it uses no plugin code.
  *
  * Prints a JSON list of what still carries our prefix, each as `<where>:<name>`: options and network
- * options, user and post meta keys, cron hooks on any site, Action Scheduler groups, tables, and an
- * uploads folder.
+ * options, user and post meta keys, cron hooks on any site, Action Scheduler groups and actions, tables,
+ * and an uploads folder.
  *
  * @package Performant\DealerLocator
  */
@@ -46,6 +46,11 @@ foreach ( $perfdealer_sites as $perfdealer_site ) {
 	$perfdealer_groups = $wpdb->prefix . 'actionscheduler_groups';
 	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $perfdealer_groups ) ) ) ) {
 		$perfdealer_scan( 'actionscheduler_group', $wpdb->prepare( "SELECT slug FROM {$perfdealer_groups} WHERE slug LIKE %s", $perfdealer_like ) );
+	}
+	// Action Scheduler keeps cancelled and finished actions as rows: our hook in any of them is a leftover.
+	$perfdealer_actions = $wpdb->prefix . 'actionscheduler_actions';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $perfdealer_actions ) ) ) ) {
+		$perfdealer_scan( 'actionscheduler_action', $wpdb->prepare( "SELECT DISTINCT hook FROM {$perfdealer_actions} WHERE hook LIKE %s", $perfdealer_like ) );
 	}
 	if ( is_multisite() ) {
 		restore_current_blog();
