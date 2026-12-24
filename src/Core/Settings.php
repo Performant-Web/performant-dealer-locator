@@ -110,6 +110,7 @@ final class Settings {
 		if ( isset( $clean['geocoder_url'] ) && $clean['geocoder_url'] !== $old_geocoder ) {
 			Dataset::set_state( 'geocoder_code', null );
 			Dataset::set_state( 'geocoder_pause', null );
+			Dataset::set_state( 'geocoder_blocked', null );
 		}
 		return true;
 	}

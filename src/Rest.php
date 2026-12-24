@@ -45,6 +45,7 @@ final class Rest {
 		Base::admin( '/jobs/cancel', WP_REST_Server::CREATABLE, array( self::class, 'cancel' ) );
 		Base::admin( '/status', WP_REST_Server::READABLE, array( self::class, 'status' ) );
 		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
+		Base::admin( '/geocode-dealer', WP_REST_Server::CREATABLE, array( self::class, 'geocode_dealer' ) );
 	}
 
 	/**
@@ -226,6 +227,20 @@ final class Rest {
 	public static function rebuild(): WP_REST_Response {
 		Dataset::changed();
 		return new WP_REST_Response( array( 'started' => true ), 202 );
+	}
+
+	/**
+	 * "Find on map" (F5 use 1): one lookup for the editor's address, always 200.
+	 *
+	 * @param WP_REST_Request $request Request with address1, address2, city, region, postcode, country.
+	 */
+	public static function geocode_dealer( WP_REST_Request $request ): WP_REST_Response {
+		$fields = array();
+		foreach ( array_keys( Geocoder::ADDRESS_LIMITS ) as $name ) {
+			$value           = $request->get_param( $name );
+			$fields[ $name ] = is_scalar( $value ) ? (string) $value : '';
+		}
+		return new WP_REST_Response( Geocoder::find_dealer( $fields ) );
 	}
 
 	/**
