@@ -216,7 +216,7 @@ check_jest() {
 		skip Jest "wp-scripts isn't in this image yet"
 		return 0
 	fi
-	step jest jest.log "node_modules/.bin/wp-scripts test-unit-js --testMatch '**/tests/js/**/*.test.js'"
+	step jest jest.log "node_modules/.bin/wp-scripts test-unit-jest --testMatch '**/tests/js/**/*.test.js'"
 	if [ "$STATUS" = 0 ]; then
 		report PASS Jest "$(grep -E '^Tests:' "$LOGS/jest.log" | tail -n1)" "$SECS"
 	else

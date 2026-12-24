@@ -1,4 +1,4 @@
-/* eslint-env browser, node */
+/* global module */
 /**
  * The locator (SPEC F4): fetches the public dealer data once and runs the search rules in the browser.
  * The rules are pure functions at the top, exported for Jest; the DOM part is below. The server never ranks dealers.
