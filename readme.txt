@@ -35,6 +35,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: WP-CLI: `wp performant-dealers import <file> [--dry-run] [--delete-missing]`, `export <file>`, `list [--missing-location] [--format=table|json|csv]` and `rebuild`, with exit codes 0, 1 and 2.
 * New: visitor address search, off until the owner switches on "Let visitors search by address": when no dealer matches a pressed search, the site looks the place up once (restricted to the listed countries), keeps the answer for 90 days, and lists dealers from that point. At most 30 lookups a minute and one every 1.5 seconds; a refusal from the map service pauses it.
 * New: "Look up missing locations" on the Dealers tab, in the status header and after an import: up to 100 dealers without a location per press, one geocoder call every 1.5 seconds, with progress, Cancel and a found / not found report. "Find on map" waits while it runs.
 * New: "Find on map" in the dealer editor looks the address up once with the geocoder (at most one call every 1.5 seconds) and fills in the coordinates; the status header says when the map service refuses the site.
