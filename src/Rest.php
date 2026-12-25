@@ -47,6 +47,7 @@ final class Rest {
 		Base::admin( '/jobs/cancel', WP_REST_Server::CREATABLE, array( self::class, 'cancel' ) );
 		Base::admin( '/status', WP_REST_Server::READABLE, array( self::class, 'status' ) );
 		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
+		Base::admin( '/fields', WP_REST_Server::CREATABLE, array( self::class, 'save_fields' ) );
 		Base::admin( '/geocode-dealer', WP_REST_Server::CREATABLE, array( self::class, 'geocode_dealer' ) );
 		Base::admin( '/lookup', WP_REST_Server::CREATABLE, array( self::class, 'lookup' ) );
 	}
@@ -216,6 +217,19 @@ final class Rest {
 		$body = $request->get_json_params();
 		$done = Settings::save( is_array( $body ) ? $body : array() );
 		return true === $done ? new WP_REST_Response( Settings::all() ) : $done;
+	}
+
+	/**
+	 * Save the custom field definitions (F11); 400 with the row's index when one is wrong.
+	 *
+	 * @param WP_REST_Request $request Request with fields.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function save_fields( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		$rows = is_array( $body ) && isset( $body['fields'] ) && is_array( $body['fields'] ) ? $body['fields'] : array();
+		$done = CustomFields::save( $rows );
+		return true === $done ? new WP_REST_Response( array( 'fields' => CustomFields::all() ) ) : $done;
 	}
 
 	/**

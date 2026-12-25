@@ -108,6 +108,9 @@ final class Screen {
 			) . ';',
 			'before'
 		);
+		if ( isset( $_GET['tab'] ) && 'fields' === $_GET['tab'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, compared with a word.
+			FieldsTab::enqueue();
+		}
 	}
 
 	/**
@@ -119,7 +122,7 @@ final class Screen {
 		}
 		Status::prime_options();
 		Lifecycle::ensure_table();
-		$tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) && in_array( wp_unslash( $_GET['tab'] ), array( 'import', 'display' ), true ) ? wp_unslash( $_GET['tab'] ) : 'dealers'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read only, compared with a list.
+		$tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) && in_array( wp_unslash( $_GET['tab'] ), array( 'import', 'display', 'fields' ), true ) ? wp_unslash( $_GET['tab'] ) : 'dealers'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read only, compared with a list.
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Dealer Locator', 'performant-dealer-locator' ) . '</h1>';
 		echo Status::render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside.
@@ -128,6 +131,7 @@ final class Screen {
 			'dealers' => __( 'Dealers', 'performant-dealer-locator' ),
 			'import'  => __( 'Import and export', 'performant-dealer-locator' ),
 			'display' => __( 'Display', 'performant-dealer-locator' ),
+			'fields'  => __( 'Fields', 'performant-dealer-locator' ),
 		) as $key => $label ) {
 			$url = add_query_arg(
 				array(
@@ -143,6 +147,8 @@ final class Screen {
 			ImportTab::render();
 		} elseif ( 'display' === $tab ) {
 			self::display_tab();
+		} elseif ( 'fields' === $tab ) {
+			FieldsTab::render();
 		} else {
 			self::dealers_tab();
 		}
