@@ -5,7 +5,7 @@ import { buildDataset, PRIVATE_VALUES, removeDealers, seedDealers } from './util
 
 // SPEC §6 Must never 3, §12 private-fields.spec (P5): for every dealer in the 12-dealer fixture, logged
 // out, the page HTML (JavaScript on and off) and GET /dealers carry only the whitelisted fields.
-const PUBLIC_KEYS = [ 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'categories' ];
+const PUBLIC_KEYS = [ 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'categories' ];
 const DEALERS_ROUTE = '/?rest_route=/performant-dealers/v1/dealers';
 
 /** The private values found in a text, so a failure names what leaked. */

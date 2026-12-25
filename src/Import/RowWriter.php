@@ -15,7 +15,7 @@ use Performant\DealerLocator\DealerType;
 final class RowWriter {
 
 	private const ADDRESS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country' );
-	private const FLAGS   = array( 'show_phone', 'show_email' );
+	private const FLAGS   = array( 'show_phone', 'show_email', 'show_fax' );
 
 	/**
 	 * Dealer id by lower-cased key.
@@ -120,7 +120,7 @@ final class RowWriter {
 		foreach ( $fields as $field => $value ) {
 			$field = (string) $field;
 			$meta  = $rename[ $field ] ?? $field;
-			if ( null === $value || in_array( $field, array( 'name', 'categories', 'show_phone', 'show_email' ), true ) ) {
+			if ( null === $value || 'name' === $field || 'categories' === $field || in_array( $field, self::FLAGS, true ) ) {
 				$values[ $meta ] = $value;
 			} else {
 				$input[ $meta ] = $value;

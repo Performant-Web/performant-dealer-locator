@@ -90,7 +90,7 @@ class ExportTest extends WP_UnitTestCase {
 		$this->assertSame( Mapper::FIELDS, $rows[0] );
 		$this->assertCount( 4, $rows );
 		$this->assertSame( array( "d$a", 'mine', "d$c" ), array( $rows[1][0], $rows[2][0], $rows[3][0] ) );
-		$this->assertSame( array( 'p@example.com', 'secret' ), array( $rows[1][17], $rows[1][18] ) );
+		$this->assertSame( array( 'p@example.com', 'secret' ), array( $rows[1][20], $rows[1][21] ) );
 		$this->assertSame( 'Ale|Zed', $rows[3][14] );
 		$this->assertSame( "d$a", get_post_meta( $a, '_perfdealer_key', true ) );
 		$this->assertSame( 3, Export::last()['rows'] );
@@ -121,6 +121,27 @@ class ExportTest extends WP_UnitTestCase {
 		$report = Runner::report();
 		$this->assertSame( array( 0, 0, 2 ), array( $report['added'], $report['updated'], $report['unchanged'] ) );
 		$this->assertSame( '=1+2', get_post_meta( $first, '_perfdealer_phone', true ) );
+	}
+
+	public function test_fax_switch_and_multi_line_description_export_and_reimport_unchanged(): void {
+		$id   = $this->dealer( 'Fax Co', array( 'fax' => '+1 416 555 0199', 'show_fax' => 0, 'description' => "Line one\nLine two" ) );
+		$path = $this->export();
+		$rows = $this->rows( $path );
+		$head = array_flip( $rows[0] );
+		$this->assertSame( array( 'show_email', 'fax', 'show_fax', 'description', 'private_email' ), array_slice( $rows[0], 16, 5 ) );
+		$this->assertSame( "'+1 416 555 0199", $rows[1][ $head['fax'] ] );
+		$this->assertSame( '0', $rows[1][ $head['show_fax'] ] );
+		$this->assertSame( "Line one\nLine two", $rows[1][ $head['description'] ] );
+		$this->assertArrayNotHasKey( 'image', $head );
+
+		$this->assertTrue( Runner::start_dry_run( $path, Mapper::FIELDS ) );
+		$this->drive( 'import' );
+		$this->assertSame( 1, Runner::report()['unchanged'] );
+		$this->assertTrue( Runner::start_run( $path, false ) );
+		$this->drive( 'import' );
+		$report = Runner::report();
+		$this->assertSame( array( 0, 0, 1 ), array( $report['added'], $report['updated'], $report['unchanged'] ) );
+		$this->assertSame( 0, (int) get_post_meta( $id, '_perfdealer_show_fax', true ) );
 	}
 
 	public function test_empty_site_gives_header_only(): void {

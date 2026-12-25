@@ -5,6 +5,8 @@
  * @package Performant\DealerLocator
  */
 
+// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
 namespace Performant\DealerLocator\Tests\Import;
 
 use Performant\DealerLocator\Import\Mapper;
@@ -101,5 +103,27 @@ class MapperTest extends WP_UnitTestCase {
 		$name = Mapper::row( array( '-' ), array( 'name' ) );
 		$this->assertSame( 'No name.', $name['error'] );
 		$this->assertCount( 1, $name['warnings'] );
+	}
+
+	public function test_long_description_is_cut_to_1000_with_a_warning() {
+		$result = $this->row( array( 'name' => 'A', 'description' => str_repeat( 'd', 1200 ) ) );
+		$this->assertSame( 1000, mb_strlen( $result['fields']['description'] ) );
+		$this->assertSame( array( 'description was cut to 1000 characters.' ), $result['warnings'] );
+	}
+
+	public function test_show_fax_takes_four_values_and_warns_on_others() {
+		foreach ( array( '1' => 1, 'yes' => 1, '0' => 0, 'NO' => 0 ) as $cell => $want ) {
+			$result = $this->row( array( 'name' => 'A', 'show_fax' => (string) $cell ) );
+			$this->assertSame( $want, $result['fields']['show_fax'], (string) $cell );
+			$this->assertSame( array(), $result['warnings'] );
+		}
+		$bad = $this->row( array( 'name' => 'A', 'show_fax' => 'maybe' ) );
+		$this->assertArrayNotHasKey( 'show_fax', $bad['fields'] );
+		$this->assertSame( array( 'show_fax must be 1, 0, yes or no, so it was skipped.' ), $bad['warnings'] );
+	}
+
+	public function test_dash_clears_fax_and_detect_knows_the_new_columns() {
+		$this->assertNull( $this->row( array( 'name' => 'A', 'fax' => '-' ) )['fields']['fax'] );
+		$this->assertSame( array( 'fax', 'show_fax', 'description', null ), Mapper::detect( array( 'Fax', 'Show fax', 'Description', 'Image' ) ) );
 	}
 }

@@ -84,3 +84,12 @@
 	border-inline-start: 4px solid var(--perfdealer-accent);
 	padding-inline-start: var(--perfdealer-gap);
 }
+.perfdealer-locator .perfdealer-image {
+	display: block;
+	max-inline-size: 100%;
+	block-size: auto;
+	margin-block-end: 0.5em;
+}
+.perfdealer-locator .perfdealer-description {
+	white-space: pre-line;
+}

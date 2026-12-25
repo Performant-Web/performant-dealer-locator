@@ -3,7 +3,8 @@
  * The product fixture (SPEC §12), test-only: `wp eval-file tests/fixtures/dealers/dealers.php small|large|remove`.
  * tests/ never ships (.distignore).
  *
- * `small` creates 12 published dealers in Canada and the United States; `large` creates 5,000; `remove`
+ * `small` creates 12 published dealers in Canada and the United States (lab-01 has a phone, fax, description and a
+ * Media Library image, F9); `large` creates 5,000; `remove`
  * force-deletes every dealer with a `lab-` key and the two fixture categories. The 12 rows are the table
  * below, so a spec can read the same facts.
  *
@@ -29,7 +30,24 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 			$extra
 		);
 		return array(
-			$row( 1, 'Lab Toronto Front', '1 Front St W', 'Toronto', 'ON', 'M5V 2T6', 'CA', 43.6414, -79.3894, 'Retail' ),
+			$row(
+				1,
+				'Lab Toronto Front',
+				'1 Front St W',
+				'Toronto',
+				'ON',
+				'M5V 2T6',
+				'CA',
+				43.6414,
+				-79.3894,
+				'Retail',
+				array(
+					'phone'       => '416 555 0101',
+					'fax'         => '416 555 0199',
+					'description' => "Open late on Thursdays.\nParking behind the shop.",
+					'image'       => 'Lab Toronto Front shop',
+				)
+			),
 			$row( 2, 'Lab Toronto Danforth', '2 Danforth Ave', 'Toronto', 'ON', 'M4C 1A1', 'CA', 43.6905, -79.3171, 'Service' ),
 			$row( 3, 'Lab Vancouver', '3 Granville St', 'Vancouver', 'BC', 'V6B 1A1', 'CA', 49.2827, -123.1207, 'Retail' ),
 			$row( 4, 'Lab Montréal', '4 Rue Saint-Jacques', 'Montréal', 'QC', 'H2Y 1C6', 'CA', 45.5017, -73.5673, 'Service' ),
@@ -93,7 +111,10 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 			$meta['_perfdealer_lat'] = (string) $row['lat'];
 			$meta['_perfdealer_lng'] = (string) $row['lng'];
 		}
-		foreach ( array( 'email', 'private_email', 'private_notes', 'show_email' ) as $field ) {
+		if ( isset( $row['image'] ) ) {
+			$meta['_perfdealer_image'] = dllab_image( (string) $row['image'] );
+		}
+		foreach ( array( 'phone', 'fax', 'description', 'email', 'private_email', 'private_notes', 'show_email' ) as $field ) {
 			if ( isset( $row[ $field ] ) ) {
 				$meta[ '_perfdealer_' . $field ] = $row[ $field ];
 			}
@@ -110,6 +131,32 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 			wp_set_object_terms( $id, $row['category'], 'perfdealer_category' );
 		}
 		return (int) $id;
+	}
+
+	/**
+	 * A 1x1 PNG in the Media Library, marked as the fixture's so `remove` deletes it (SPEC F9).
+	 *
+	 * @param string $alt Alt text.
+	 */
+	function dllab_image( string $alt ): int {
+		$png  = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- a fixed test image.
+		$file = wp_upload_bits( 'dllab-dealer.png', null, (string) $png );
+		if ( ! empty( $file['error'] ) ) {
+			return 0;
+		}
+		$id = wp_insert_attachment(
+			array(
+				'post_title'     => $alt,
+				'post_mime_type' => 'image/png',
+				'post_status'    => 'inherit',
+				'meta_input'     => array(
+					'_wp_attachment_image_alt' => $alt,
+					'_dllab_fixture'           => 1,
+				),
+			),
+			$file['file']
+		);
+		return is_wp_error( $id ) ? 0 : (int) $id;
 	}
 
 	/**
@@ -154,6 +201,18 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_perfdealer_key' AND meta_value LIKE %s", $wpdb->esc_like( 'lab-' ) . '%' ) );
 		foreach ( $ids as $id ) {
 			wp_delete_post( (int) $id, true );
+		}
+		$images = get_posts(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => '_dllab_fixture', // phpcs:ignore WordPress.DB.SlowDBQuery -- test-only cleanup.
+			)
+		);
+		foreach ( $images as $image ) {
+			wp_delete_attachment( (int) $image, true );
 		}
 		foreach ( array( 'Retail', 'Service' ) as $name ) {
 			$term = get_term_by( 'name', $name, 'perfdealer_category' );

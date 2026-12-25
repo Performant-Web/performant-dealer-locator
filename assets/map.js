@@ -35,8 +35,26 @@
 
 	function popup( d, label ) {
 		const box = node( 'div' );
+		if ( /^https?:\/\//i.test( d.image ) ) {
+			box.appendChild(
+				node( 'img', '', {
+					src: d.image,
+					alt: d.imageAlt || '',
+					loading: 'lazy',
+					class: 'perfdealer-image',
+				} )
+			);
+		}
 		box.appendChild( node( 'strong', d.name ) );
 		d.lines.forEach( ( line ) => box.appendChild( node( 'div', line ) ) );
+		if ( d.fax ) {
+			box.appendChild( node( 'div', d.fax ) );
+		}
+		if ( d.description ) {
+			box.appendChild(
+				node( 'div', d.description, { class: 'perfdealer-description' } )
+			);
+		}
 		if ( /^https?:\/\//i.test( d.directions ) ) {
 			box.appendChild( node( 'a', label, { href: d.directions } ) );
 		}
