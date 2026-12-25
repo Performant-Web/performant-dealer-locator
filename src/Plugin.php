@@ -32,6 +32,7 @@ final class Plugin {
 		if ( is_admin() ) {
 			Admin\DealerEditor::init();
 			Admin\Screen::init();
+			Admin\CategoryMarker::init();
 		}
 
 		add_filter( 'debug_information', array( Status::class, 'debug_information' ) );
