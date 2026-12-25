@@ -44,7 +44,8 @@ final class DealerEditor {
 		if ( ! $screen || 'post' !== $screen->base || DealerType::POST_TYPE !== $screen->post_type ) {
 			return;
 		}
-		wp_enqueue_script( 'perfdealer-dealer-editor', plugins_url( 'assets/dealer-editor.js', PERFDEALER_FILE ), array( 'wp-api-fetch' ), PERFDEALER_VERSION, true );
+		wp_enqueue_media();
+		wp_enqueue_script( 'perfdealer-dealer-editor', plugins_url( 'assets/dealer-editor.js', PERFDEALER_FILE ), array( 'wp-api-fetch', 'media-editor' ), PERFDEALER_VERSION, true );
 		wp_add_inline_script( 'perfdealer-dealer-editor', 'window.perfdealerEditor = ' . wp_json_encode( DealerEditorLocation::picker_config() ) . ';', 'before' );
 	}
 
@@ -69,8 +70,11 @@ final class DealerEditor {
 		}
 		DealerEditorLocation::row( $post, 'phone', $fields['phone'], 'show_phone', __( 'Show phone on the site', 'performant-dealer-locator' ) );
 		DealerEditorLocation::row( $post, 'email', $fields['email'], 'show_email', __( 'Show email on the site', 'performant-dealer-locator' ) );
+		DealerEditorLocation::row( $post, 'fax', $fields['fax'], 'show_fax', __( 'Show fax on the site', 'performant-dealer-locator' ) );
 		DealerEditorLocation::row( $post, 'website', $fields['website'] );
 		DealerEditorLocation::row( $post, 'hours', $fields['hours'] );
+		DealerEditorLocation::row( $post, 'description', $fields['description'] );
+		DealerEditorLocation::row( $post, 'image', $fields['image'] );
 		DealerEditorLocation::heading( __( 'Location', 'performant-dealer-locator' ) );
 		DealerEditorLocation::row( $post, 'lat', $fields['lat'] );
 		DealerEditorLocation::row( $post, 'lng', $fields['lng'] );
@@ -108,7 +112,7 @@ final class DealerEditor {
 				update_post_meta( $post_id, '_perfdealer_' . $name, $value );
 			}
 		}
-		foreach ( array( 'show_phone', 'show_email' ) as $flag ) {
+		foreach ( array( 'show_phone', 'show_email', 'show_fax' ) as $flag ) {
 			update_post_meta( $post_id, '_perfdealer_' . $flag, empty( $posted[ $flag ] ) ? 0 : 1 );
 		}
 		update_post_meta( $post_id, '_perfdealer_geo', $geo );

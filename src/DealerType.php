@@ -25,6 +25,7 @@ final class DealerType {
 		'region'        => 100,
 		'postcode'      => 20,
 		'phone'         => 40,
+		'fax'           => 40,
 		'hours'         => 500,
 		'private_notes' => 2000,
 		'key'           => 100,
@@ -33,7 +34,7 @@ final class DealerType {
 	/**
 	 * Every field the validator knows, in meta-key order.
 	 */
-	private const FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'private_email', 'private_notes', 'key' );
+	private const FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'fax', 'website', 'hours', 'description', 'image', 'private_email', 'private_notes', 'key' );
 
 	/**
 	 * Hook registration and capability mapping.
@@ -152,21 +153,31 @@ final class DealerType {
 			'geo'           => array( 'string', 'sanitize_geo' ),
 			'show_phone'    => array( 'integer', 'sanitize_flag' ),
 			'show_email'    => array( 'integer', 'sanitize_flag' ),
+			'show_fax'      => array( 'integer', 'sanitize_flag' ),
+			'image'         => array( 'integer', 'absint' ),
 		);
 		foreach ( array_keys( self::TEXT_LIMITS ) as $name ) {
 			$defs[ $name ] = array( 'string', null );
 		}
-		$defaults = array(
+		$defs['description'] = array( 'string', 'description' );
+		$defaults            = array(
 			'show_phone' => 1,
 			'show_email' => 1,
+			'show_fax'   => 1,
 			'geo'        => 'none',
 		);
 		foreach ( $defs as $name => $def ) {
-			$limit    = self::TEXT_LIMITS[ $name ] ?? 0;
-			$sanitize = null === $def[1]
-				? static fn( $value ) => self::text( $value, $limit )
-				: array( self::class, $def[1] );
-			$args     = array(
+			$limit = self::TEXT_LIMITS[ $name ] ?? 0;
+			if ( 'description' === $def[1] ) {
+				$sanitize = static fn( $value ) => self::description( $value );
+			} elseif ( 'absint' === $def[1] ) {
+				$sanitize = static fn( $value ) => absint( is_scalar( $value ) ? $value : 0 );
+			} elseif ( null === $def[1] ) {
+				$sanitize = static fn( $value ) => self::text( $value, $limit );
+			} else {
+				$sanitize = array( self::class, $def[1] );
+			}
+			$args = array(
 				'type'              => $def[0],
 				'single'            => true,
 				'show_in_rest'      => false,
@@ -188,6 +199,15 @@ final class DealerType {
 	private static function text( $value, int $limit ): string {
 		$value = trim( wp_strip_all_tags( is_scalar( $value ) ? (string) $value : '' ) );
 		return mb_substr( $value, 0, $limit );
+	}
+
+	/**
+	 * Plain text, line breaks kept, cut to 1,000 characters (SPEC F9).
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	private static function description( $value ): string {
+		return mb_substr( sanitize_textarea_field( is_scalar( $value ) ? (string) $value : '' ), 0, 1000 );
 	}
 
 	/**
@@ -270,6 +290,25 @@ final class DealerType {
 				$clean['country'] = $raw;
 			} else {
 				$errors['country'] = __( 'Choose a country from the list', 'performant-dealer-locator' );
+			}
+		}
+
+		if ( array_key_exists( 'description', $fields ) ) {
+			$clean['description'] = self::description( $fields['description'] );
+		}
+
+		if ( array_key_exists( 'image', $fields ) ) {
+			$raw = trim( is_scalar( $fields['image'] ) ? (string) $fields['image'] : '' );
+			$id  = ctype_digit( $raw ) ? (int) $raw : 0;
+			if ( 0 === $id && ( '' === $raw || '0' === $raw ) ) {
+				$clean['image'] = '';
+			} elseif ( 0 < $id && wp_attachment_is_image( $id ) ) {
+				$clean['image'] = $id;
+			} elseif ( 0 < $dealer_id && (int) get_post_meta( $dealer_id, '_perfdealer_image', true ) === $id ) {
+				// The stored image is gone from the Media Library: saving clears it, with no error (F9).
+				$clean['image'] = '';
+			} else {
+				$errors['image'] = __( 'Choose an image from the Media Library', 'performant-dealer-locator' );
 			}
 		}
 

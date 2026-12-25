@@ -329,4 +329,23 @@ class DealerEditorTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertEqualsCanonicalizing( array( $none, $lat ), $this->list_ids( 'missing' ) );
 	}
+
+	public function test_a_bad_image_keeps_the_old_one_and_the_fax_still_saves() {
+		$att = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$id  = $this->dealer( 'publish', array( '_perfdealer_image' => $att ) );
+		$this->submit( $id, $this->fields( 'fax', '555-9', 'image', '999999' ) );
+		$this->assertSame( '555-9', $this->meta( $id, 'fax' ) );
+		$this->assertSame( (string) $att, (string) $this->meta( $id, 'image' ) );
+		$this->assertContains( 'Image: Choose an image from the Media Library', $this->errors() );
+	}
+
+	public function test_a_removed_image_is_named_and_the_next_save_clears_it_quietly() {
+		$id = $this->dealer( 'publish', array( '_perfdealer_image' => 999999 ) );
+		ob_start();
+		DealerEditor::render( get_post( $id ) );
+		$this->assertStringContainsString( 'The image was removed from the Media Library', ob_get_clean() );
+		$this->submit( $id, $this->fields( 'image', '999999' ) );
+		$this->assertSame( '', $this->meta( $id, 'image' ) );
+		$this->assertNotContains( 'Image: Choose an image from the Media Library', $this->errors() );
+	}
 }

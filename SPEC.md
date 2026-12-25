@@ -365,9 +365,9 @@ WP-CLI (a person at the shell counts as the owner):
 
 CSV: columns `fax`, `show_fax`, `description` (the F2 rules: empty leaves alone, `-` clears, over-long text is cut with a warning). The image is not in the CSV and an import never changes it: setting it from an address would be an outside request (Must never 6). The export writes the three columns; importing the export changes nothing. The public data gets `fax`, `description`, `image`, `image_alt` when public and not empty. The result and the info window show them in this order after the phone: fax, description, image at the top of the result, with its alt text.
 - States: no image → no image markup; an image deleted from the Media Library → the field is empty in the data and the editor shows "The image was removed from the Media Library" beside "Choose image". A user who can't use the editor can't change it (permission as F1).
-- [ ] Given a dealer with a fax and "show fax" unticked, when the data is rebuilt, then its entry has no `fax`.
-- [ ] Given a dealer with an image, when the data is rebuilt, then the entry has `image` on the site's own host and `image_alt`, and the page makes no request to any other host for it.
-- [ ] Given the image is deleted from the Media Library, then the entry has no `image` after the next build and the dealer still saves.
+- [x] Given a dealer with a fax and "show fax" unticked, when the data is rebuilt, then its entry has no `fax`.
+- [x] Given a dealer with an image, when the data is rebuilt, then the entry has `image` on the site's own host and `image_alt`, and the page makes no request to any other host for it.
+- [x] Given the image is deleted from the Media Library, then the entry has no `image` after the next build and the dealer still saves.
 - [ ] Given a 1,200-character description is imported, then it is cut to 1,000 with a warning.
 - [ ] Given an export of dealers with the new fields, then re-importing it reports them all unchanged.
 
