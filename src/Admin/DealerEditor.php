@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator\Admin;
 
+use Performant\DealerLocator\CustomFields;
 use Performant\DealerLocator\DealerType;
 
 /**
@@ -75,6 +76,7 @@ final class DealerEditor {
 		DealerEditorLocation::row( $post, 'hours', $fields['hours'] );
 		DealerEditorLocation::row( $post, 'description', $fields['description'] );
 		DealerEditorLocation::row( $post, 'image', $fields['image'] );
+		DealerEditorLocation::custom_rows( $post );
 		DealerEditorLocation::heading( __( 'Location', 'performant-dealer-locator' ) );
 		DealerEditorLocation::row( $post, 'lat', $fields['lat'] );
 		DealerEditorLocation::row( $post, 'lng', $fields['lng'] );
@@ -117,9 +119,28 @@ final class DealerEditor {
 		}
 		update_post_meta( $post_id, '_perfdealer_geo', $geo );
 
+		self::save_custom( $post_id, isset( $posted['custom'] ) && is_array( $posted['custom'] ) ? $posted['custom'] : array() );
 		$fields = DealerEditorLocation::fields();
 		foreach ( $result['errors'] as $name => $message ) {
 			self::add_error( $fields[ $name ][0] . ': ' . $message );
+		}
+	}
+
+	/**
+	 * Save the custom field values; a bad link keeps the old value and names its field.
+	 *
+	 * @param int                 $post_id Dealer.
+	 * @param array<string,mixed> $posted  Posted values by key.
+	 */
+	private static function save_custom( int $post_id, array $posted ): void {
+		foreach ( CustomFields::all() as $field ) {
+			if ( ! array_key_exists( $field['key'], $posted ) ) {
+				continue;
+			}
+			$done = CustomFields::save_value( $post_id, $field['key'], $posted[ $field['key'] ] );
+			if ( is_wp_error( $done ) ) {
+				self::add_error( $field['label'] . ': ' . $done->get_error_message() );
+			}
 		}
 	}
 

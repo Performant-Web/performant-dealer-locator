@@ -8,6 +8,7 @@
 namespace Performant\DealerLocator\Jobs;
 
 use Performant\DealerLocator\Core\Jobs;
+use Performant\DealerLocator\CustomFields;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
 use Performant\DealerLocator\Export;
@@ -104,7 +105,7 @@ final class ExportJob {
 		$state['phase'] = 'rows';
 		$state['after'] = 0;
 		Dataset::resume();
-		self::append( $folder . '/' . $state['file'], array( "\xEF\xBB\xBF" ), Mapper::FIELDS );
+		self::append( $folder . '/' . $state['file'], array( "\xEF\xBB\xBF" ), self::columns() );
 		return self::more( $state );
 	}
 
@@ -164,7 +165,21 @@ final class ExportJob {
 	}
 
 	/**
-	 * One dealer's cells in Mapper::FIELDS order.
+	 * The export's columns: the CSV fields with `custom_<key>` after description, before private_email (F11).
+	 *
+	 * @return string[]
+	 */
+	private static function columns(): array {
+		$custom = array();
+		foreach ( CustomFields::all() as $field ) {
+			$custom[] = 'custom_' . $field['key'];
+		}
+		$at = (int) array_search( 'private_email', Mapper::FIELDS, true );
+		return array_merge( array_slice( Mapper::FIELDS, 0, $at ), $custom, array_slice( Mapper::FIELDS, $at ) );
+	}
+
+	/**
+	 * One dealer's cells in columns() order.
 	 *
 	 * @param int $id Dealer.
 	 * @return string[]
@@ -176,7 +191,11 @@ final class ExportJob {
 		$terms = is_array( $terms ) ? array_map( static fn( $t ) => html_entity_decode( (string) $t, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $terms ) : array();
 		sort( $terms );
 		$cells = array();
-		foreach ( Mapper::FIELDS as $field ) {
+		foreach ( self::columns() as $field ) {
+			if ( 0 === strpos( $field, 'custom_' ) ) {
+				$cells[] = CustomFields::value( $id, substr( $field, 7 ) );
+				continue;
+			}
 			switch ( $field ) {
 				case 'name':
 					$cells[] = html_entity_decode( (string) get_post_field( 'post_title', $id, 'raw' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );

@@ -8,6 +8,7 @@
 namespace Performant\DealerLocator\Import;
 
 use Performant\DealerLocator\Countries;
+use Performant\DealerLocator\CustomFields;
 use WP_Error;
 
 /**
@@ -70,6 +71,40 @@ final class Mapper {
 	);
 
 	/**
+	 * The CSV fields, plus `custom_<key>` for each defined custom field.
+	 *
+	 * @return string[]
+	 */
+	public static function fields(): array {
+		$custom = array();
+		foreach ( CustomFields::all() as $field ) {
+			$custom[] = 'custom_' . $field['key'];
+		}
+		return array_merge( self::FIELDS, $custom );
+	}
+
+	/**
+	 * Headers that look like `custom_<key>` for a key nobody defined.
+	 *
+	 * @param string[] $header Header cells.
+	 * @return array<int,array{header:string,key:string}> Column index => header and key.
+	 */
+	public static function unknown_custom( array $header ): array {
+		$known = self::fields();
+		$out   = array();
+		foreach ( $header as $i => $title ) {
+			$norm = mb_strtolower( preg_replace( '/[\s-]+/', '_', trim( (string) $title ) ) ?? '' );
+			if ( 0 === strpos( $norm, 'custom_' ) && strlen( $norm ) > 7 && ! in_array( $norm, $known, true ) ) {
+				$out[ (int) $i ] = array(
+					'header' => (string) $title,
+					'key'    => substr( $norm, 7 ),
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Guess a field for each header.
 	 *
 	 * @param string[] $header Header cells.
@@ -87,6 +122,7 @@ final class Mapper {
 					break;
 				}
 			}
+			$field ??= self::custom_for( $norm );
 			$field ??= self::SYNONYMS[ $norm ] ?? null;
 			if ( null !== $field && isset( $used[ $field ] ) ) {
 				$field = null;
@@ -100,18 +136,33 @@ final class Mapper {
 	}
 
 	/**
+	 * The custom field a normalised header (no spaces, dashes or underscores) names.
+	 *
+	 * @param string $norm Normalised header.
+	 */
+	private static function custom_for( string $norm ): ?string {
+		foreach ( CustomFields::all() as $field ) {
+			if ( 'custom' . str_replace( '_', '', $field['key'] ) === $norm ) {
+				return 'custom_' . $field['key'];
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Check an owner's mapping.
 	 *
 	 * @param array<int,?string> $mapping Column index => field or null.
 	 * @return true|WP_Error
 	 */
 	public static function validate_mapping( array $mapping ) {
-		$seen = array();
+		$seen  = array();
+		$known = self::fields();
 		foreach ( $mapping as $field ) {
 			if ( null === $field || '' === $field ) {
 				continue;
 			}
-			if ( ! in_array( $field, self::FIELDS, true ) || isset( $seen[ $field ] ) ) {
+			if ( ! in_array( $field, $known, true ) || isset( $seen[ $field ] ) ) {
 				return new WP_Error(
 					'perfdealer_bad_mapping',
 					/* translators: %s: field name */
@@ -226,6 +277,9 @@ final class Mapper {
 			case 'longitude':
 				return $value;
 		}
+		if ( 0 === strpos( $field, 'custom_' ) ) {
+			return self::clean_custom( $field, $value, $warnings );
+		}
 		$limit = self::LIMITS[ $field ] ?? 0;
 		if ( $limit && mb_strlen( $value ) > $limit ) {
 			$value = mb_substr( $value, 0, $limit );
@@ -233,6 +287,35 @@ final class Mapper {
 			$warnings[] = sprintf( __( '%1$s was cut to %2$d characters.', 'performant-dealer-locator' ), $field, $limit );
 		}
 		return $value;
+	}
+
+	/**
+	 * Clean one custom field value; a bad link is skipped with a warning.
+	 *
+	 * @param string   $field    custom_<key>.
+	 * @param string   $value    Trimmed value.
+	 * @param string[] $warnings Warnings, added to.
+	 * @return mixed
+	 */
+	private static function clean_custom( string $field, string $value, array &$warnings ) {
+		$def = CustomFields::find( substr( $field, 7 ) );
+		if ( null === $def ) {
+			return null;
+		}
+		if ( 'link' === $def['type'] ) {
+			$clean = CustomFields::sanitize( 'link', $value );
+			if ( is_wp_error( $clean ) ) {
+				/* translators: %s: field name */
+				$warnings[] = sprintf( __( '%s must start with http:// or https://, so it was skipped.', 'performant-dealer-locator' ), $field );
+				return null;
+			}
+			return $clean;
+		}
+		if ( mb_strlen( $value ) > CustomFields::TEXT_MAX ) {
+			/* translators: 1: field name, 2: number of characters */
+			$warnings[] = sprintf( __( '%1$s was cut to %2$d characters.', 'performant-dealer-locator' ), $field, CustomFields::TEXT_MAX );
+		}
+		return CustomFields::sanitize( 'text', $value );
 	}
 
 	/**

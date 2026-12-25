@@ -19,7 +19,7 @@ use WP_UnitTestCase;
  */
 class DatasetTest extends WP_UnitTestCase {
 
-	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'categories' );
+	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'custom', 'categories' );
 
 	public function set_up(): void {
 		parent::set_up();
@@ -253,5 +253,20 @@ class DatasetTest extends WP_UnitTestCase {
 		delete_option( 'perfdealer_job_dataset' );
 		Lifecycle::activate();
 		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+	}
+
+	public function test_custom_values_reach_the_data_for_defined_keys_only(): void {
+		\Performant\DealerLocator\CustomFields::save( array( array( 'label' => 'Brands', 'type' => 'text' ) ) );
+		$with    = $this->dealer( array( 'cf_brands' => 'Acme, Bolt', 'cf_removed' => 'Old', 'private_email' => 'p@example.com', 'private_notes' => 'hush', 'key' => 'k9' ), array( 'post_title' => 'A' ) );
+		$without = $this->dealer( array(), array( 'post_title' => 'B' ) );
+		$data    = $this->build();
+		$this->assertSame( array( array( 'key' => 'brands', 'label' => 'Brands', 'type' => 'text' ) ), $data['custom_fields'] );
+		$this->assertSame( array( 'brands' => 'Acme, Bolt' ), $data['dealers'][0]['custom'] );
+		$this->assertArrayNotHasKey( 'custom', $data['dealers'][1] );
+		$json = Dataset::get();
+		foreach ( array( 'Old', 'p@example.com', 'hush', 'k9' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $json );
+		}
+		$this->assertNotSame( 0, $with + $without );
 	}
 }

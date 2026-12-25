@@ -120,6 +120,11 @@ final class RowWriter {
 		foreach ( $fields as $field => $value ) {
 			$field = (string) $field;
 			$meta  = $rename[ $field ] ?? $field;
+			if ( 0 === strpos( $field, 'custom_' ) ) {
+				// Cleaned by the Mapper already; stored as _perfdealer_cf_<key>.
+				$values[ 'cf_' . substr( $field, 7 ) ] = $value;
+				continue;
+			}
 			if ( null === $value || 'name' === $field || 'categories' === $field || in_array( $field, self::FLAGS, true ) ) {
 				$values[ $meta ] = $value;
 			} else {

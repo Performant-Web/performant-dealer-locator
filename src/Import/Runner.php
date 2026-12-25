@@ -102,7 +102,34 @@ final class Runner {
 		if ( self::busy() ) {
 			return self::busy_error();
 		}
-		return self::launch( self::initial_state( 'dry', $path, $mapping, false, array() ) );
+		$state = self::initial_state( 'dry', $path, $mapping, false, array() );
+		foreach ( self::ignored_columns( $path, $mapping ) as $message ) {
+			++$state['warnings'];
+			$state['warning_rows'][] = array(
+				'line'    => 1,
+				'message' => $message,
+			);
+		}
+		return self::launch( $state );
+	}
+
+	/**
+	 * The dry run's notes for `custom_<key>` columns whose key no field has (SPEC F11).
+	 *
+	 * @param string             $path    File.
+	 * @param array<int,?string> $mapping Mapping.
+	 * @return string[]
+	 */
+	private static function ignored_columns( string $path, array $mapping ): array {
+		$header = Parser::read( $path, array( 'offset' => 0, 'line' => 1 ), 0 )['header']; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$notes  = array();
+		foreach ( Mapper::unknown_custom( $header ) as $index => $column ) {
+			if ( empty( $mapping[ $index ] ) ) {
+				/* translators: 1: the column header, 2: the key */
+				$notes[] = sprintf( __( "Column '%1\$s' was ignored: no custom field has the key '%2\$s'.", 'performant-dealer-locator' ), $column['header'], $column['key'] );
+			}
+		}
+		return $notes;
 	}
 
 	/**

@@ -5,6 +5,8 @@
  * @package Performant\DealerLocator
  */
 
+// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
 namespace Performant\DealerLocator\Tests\Admin;
 
 use Performant\DealerLocator\Admin\DealerEditor;
@@ -347,5 +349,19 @@ class DealerEditorTest extends WP_UnitTestCase {
 		$this->submit( $id, $this->fields( 'image', '999999' ) );
 		$this->assertSame( '', $this->meta( $id, 'image' ) );
 		$this->assertNotContains( 'Image: Choose an image from the Media Library', $this->errors() );
+	}
+
+	public function test_custom_link_rejects_javascript_and_keeps_the_earlier_value(): void {
+		\Performant\DealerLocator\CustomFields::save(
+			array(
+				array( 'label' => 'Brands', 'type' => 'text' ),
+				array( 'label' => 'Catalogue', 'type' => 'link' ),
+			)
+		);
+		$id = $this->dealer( 'publish', array( '_perfdealer_cf_catalogue' => 'https://example.com/old' ) );
+		$this->submit( $id, array( 'custom' => array( 'brands' => 'Acme, Bolt', 'catalogue' => 'javascript:alert(1)' ) ) );
+		$this->assertSame( 'Acme, Bolt', $this->meta( $id, 'cf_brands' ) );
+		$this->assertSame( 'https://example.com/old', $this->meta( $id, 'cf_catalogue' ) );
+		$this->assertContains( 'Catalogue: Enter an address starting with http:// or https://', $this->errors() );
 	}
 }

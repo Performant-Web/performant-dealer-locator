@@ -21,7 +21,7 @@ final class Dataset {
 	/**
 	 * The only keys a dealer may have besides id and name (SPEC F1).
 	 */
-	private const PUBLIC_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'categories' );
+	private const PUBLIC_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'custom', 'categories' );
 
 	private const TEXT_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'website', 'hours', 'description' );
 
@@ -222,6 +222,10 @@ final class Dataset {
 				$public['image_alt'] = $alt;
 			}
 		}
+		$custom = CustomFields::public_values( $id );
+		if ( array() !== $custom ) {
+			$public['custom'] = $custom;
+		}
 		$terms = wp_get_object_terms( $id, DealerType::TAXONOMY, array( 'fields' => 'ids' ) );
 		if ( is_array( $terms ) && array() !== $terms ) {
 			$public['categories'] = array_map( 'intval', $terms );
@@ -257,9 +261,10 @@ final class Dataset {
 			}
 		);
 		$parts   = array(
-			'dealers'    => $dealers,
-			'categories' => self::categories( $dealers ),
-			'countries'  => self::countries( $dealers ),
+			'dealers'       => $dealers,
+			'categories'    => self::categories( $dealers ),
+			'countries'     => self::countries( $dealers ),
+			'custom_fields' => self::custom_fields(),
 		);
 		$flags   = JSON_UNESCAPED_UNICODE;
 		$version = md5( (string) wp_json_encode( $parts, $flags ) );
@@ -268,6 +273,23 @@ final class Dataset {
 		update_option( self::OPTION, $json, false );
 		update_option( self::VERSION_OPTION, $version, false );
 		return $version;
+	}
+
+	/**
+	 * The field definitions the front end needs, in the owner's order.
+	 *
+	 * @return array<int,array{key:string,label:string,type:string}>
+	 */
+	private static function custom_fields(): array {
+		$out = array();
+		foreach ( CustomFields::all() as $field ) {
+			$out[] = array(
+				'key'   => $field['key'],
+				'label' => $field['label'],
+				'type'  => $field['type'],
+			);
+		}
+		return $out;
 	}
 
 	/**

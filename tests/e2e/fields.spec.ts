@@ -1,6 +1,7 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { setPluginStatus } from './utils/main-flow';
-import { wpCli } from './utils/debug-log';
+import { wpCli, testsCli } from './utils/debug-log';
+import { buildDataset } from './utils/lab';
 
 // The Fields tab's main flow (SPEC F11).
 test.describe( 'Fields tab', () => {
@@ -54,6 +55,41 @@ test.describe( 'Fields tab', () => {
 			await context.close();
 		} finally {
 			wpCli( `user delete ${ login } --yes` );
+		}
+	} );
+
+	test( 'a value typed in More details shows in the result after the description (F11)', async ( { admin, page, requestUtils } ) => {
+		wpCli( `eval 'Performant\\DealerLocator\\CustomFields::save( array( array( "label" => "Brands", "type" => "text" ) ) );'` );
+		try {
+			const name = `Fields Dealer ${ Date.now() }`;
+			await admin.visitAdminPage( 'post-new.php', 'post_type=perfdealer' );
+			await page.locator( '#title' ).fill( name );
+			await page.locator( '#perfdealer_description' ).fill( 'Open late' );
+			await page.locator( '#perfdealer_lat' ).fill( '43.648' );
+			await page.locator( '#perfdealer_lng' ).fill( '-79.381' );
+			await expect( page.getByRole( 'heading', { name: 'More details' } ) ).toBeVisible();
+			await page.getByLabel( 'Brands' ).fill( 'Acme, Bolt' );
+			await page.locator( '#publish' ).click();
+			await expect( page.locator( '#perfdealer_custom_brands' ) ).toHaveValue( 'Acme, Bolt' );
+			buildDataset();
+			const post = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/pages',
+				data: { title: 'Fields locator', content: '[performant_dealer_locator]', status: 'publish' },
+			} );
+			await page.goto( ( post as { link: string } ).link );
+			await page.getByLabel( 'Postcode, city or dealer name' ).fill( name );
+			await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
+			const first = page.locator( '.perfdealer-results li' ).first();
+			await expect( first ).toContainText( 'Open late' );
+			await expect( first ).toContainText( 'Brands: Acme, Bolt' );
+			const text = ( await first.innerText() ).replace( /\s+/g, ' ' );
+			expect( text.indexOf( 'Open late' ) ).toBeLessThan( text.indexOf( 'Brands: Acme, Bolt' ) );
+		} finally {
+			const list = 'wp post list --post_type=perfdealer --post_status=any --format=ids';
+			if ( testsCli( list ).trim() !== '' ) {
+				testsCli( `wp post delete $(${ list }) --force` );
+			}
 		}
 	} );
 } );

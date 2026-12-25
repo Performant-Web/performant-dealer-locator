@@ -9,6 +9,7 @@ namespace Performant\DealerLocator\Admin;
 
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
+use Performant\DealerLocator\CustomFields;
 use Performant\DealerLocator\DealerType;
 use Performant\DealerLocator\Plugin;
 
@@ -52,6 +53,27 @@ final class DealerEditorLocation {
 	 */
 	public static function heading( string $title ): void {
 		echo '<tr><th colspan="2"><h3>' . esc_html( $title ) . '</h3></th></tr>';
+	}
+
+	/**
+	 * The "More details" section: one input per defined custom field, or nothing (SPEC F11).
+	 *
+	 * @param \WP_Post $post Dealer.
+	 */
+	public static function custom_rows( \WP_Post $post ): void {
+		$defs = CustomFields::all();
+		if ( array() === $defs ) {
+			return;
+		}
+		self::heading( __( 'More details', 'performant-dealer-locator' ) );
+		foreach ( $defs as $def ) {
+			$id   = 'perfdealer_custom_' . $def['key'];
+			$name = DealerEditor::FIELD . '[custom][' . $def['key'] . ']';
+			$type = 'link' === $def['type'] ? 'url' : 'text';
+			echo '<tr><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( $def['label'] ) . '</label></th><td>';
+			echo '<input type="' . esc_attr( $type ) . '" class="regular-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" maxlength="200" value="' . esc_attr( CustomFields::value( $post->ID, $def['key'] ) ) . '">';
+			echo '</td></tr>';
+		}
 	}
 
 	/**
