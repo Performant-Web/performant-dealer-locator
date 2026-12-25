@@ -44,6 +44,7 @@ final class Plugin {
 		Jobs\LookupJob::init();
 		Rest::init();
 		Front\Embed::init();
+		Front\SearchBox::init();
 		Lifecycle::register_hooks();
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'performant-dealers', Cli::class );

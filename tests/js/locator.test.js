@@ -172,3 +172,14 @@ test( 'F12: a postcode origin comes from the filtered dealers only', () => {
 	assert.deepEqual( names( r ), [ 'C Both' ] );
 	assert.ok( Math.abs( r.items[ 0 ].distance ) < 0.001 );
 } );
+
+test( 'readQuery takes perfdealer_q from the fragment, then the query string', () => {
+	const { readQuery } = require( '../../assets/locator.js' );
+	assert.equal( readQuery( '#perfdealer_q=m5v', '' ), 'm5v' );
+	assert.equal( readQuery( '', '?perfdealer_q=m5v' ), 'm5v' );
+	assert.equal( readQuery( '#perfdealer_q=m5v', '?perfdealer_q=other' ), 'm5v' );
+	assert.equal( readQuery( '#perfdealer_q=Main%20St', '' ), 'Main St' );
+	assert.equal( readQuery( '', '' ), '' );
+	assert.equal( readQuery( '#perfdealer_q=%20%20', '?perfdealer_q=+' ), '' );
+	assert.equal( readQuery( '#other=1', '?page_id=12' ), '' );
+} );

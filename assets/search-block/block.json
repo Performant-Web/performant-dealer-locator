@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "performant/dealer-search",
+	"title": "Dealer Search Box",
+	"category": "widgets",
+	"icon": "search",
+	"description": "A small search form that sends the visitor to the page with the dealer locator.",
+	"textdomain": "performant-dealer-locator",
+	"attributes": {
+		"page": { "type": "number" },
+		"label": { "type": "string" },
+		"button": { "type": "string" }
+	},
+	"supports": { "html": false },
+	"editorScript": "file:./edit.js"
+}

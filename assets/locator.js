@@ -479,6 +479,33 @@ function loadHours( data, url ) {
 	return hoursPromise;
 }
 
+// The query the search box sent (F15): the fragment first, then the query string a no-JS form sends.
+function readQuery( hash, query ) {
+	const get = ( part ) =>
+		(
+			new URLSearchParams( ( part || '' ).replace( /^[#?]/, '' ) ).get(
+				'perfdealer_q'
+			) || ''
+		).trim();
+	return get( hash ) || get( query );
+}
+
+// Drop perfdealer_q from the address, so a reload does not search again.
+function forgetQuery() {
+	const url = new URL( window.location.href );
+	const hash = new URLSearchParams( url.hash.slice( 1 ) );
+	if (
+		! url.searchParams.has( 'perfdealer_q' ) &&
+		! hash.has( 'perfdealer_q' )
+	) {
+		return;
+	}
+	url.searchParams.delete( 'perfdealer_q' );
+	hash.delete( 'perfdealer_q' );
+	url.hash = hash.toString();
+	window.history.replaceState( window.history.state, '', url.href );
+}
+
 function init( root ) {
 	const form = root.querySelector( 'form' );
 	const region = root.querySelector( '.perfdealer-results' );
@@ -779,12 +806,27 @@ function init( root ) {
 		'click',
 		() => run( 'locate' )
 	);
+	return ( query ) => {
+		form.elements.q.value = query;
+		run( 'search' );
+	};
 }
 
 if ( typeof document !== 'undefined' ) {
-	document
-		.querySelectorAll( '.perfdealer-locator[data-perfdealer]' )
-		.forEach( init );
+	const starts = Array.from(
+		document.querySelectorAll( '.perfdealer-locator[data-perfdealer]' ),
+		init
+	).filter( Boolean );
+	// Only the first locator on the page takes the search box's query (F15).
+	const takeQuery = () => {
+		const query = readQuery( window.location.hash, window.location.search );
+		forgetQuery();
+		if ( query && starts.length ) {
+			starts[ 0 ]( query );
+		}
+	};
+	takeQuery();
+	window.addEventListener( 'hashchange', takeQuery );
 }
 
 if ( typeof module !== 'undefined' ) {
@@ -799,5 +841,6 @@ if ( typeof module !== 'undefined' ) {
 		formatDistance,
 		mapDealers,
 		startDealers,
+		readQuery,
 	};
 }

@@ -37,6 +37,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: the Dealer Search Box block and the `[performant_dealer_search page="12" label="…" button="…"]` shortcode: a small form that sends the visitor to the locator's page, where the locator runs the search. The query travels in the address's fragment, so it never reaches a server; it is not stored.
 * New: template overrides: put `performant-dealer-locator/result.php` in your theme or child theme to change the markup of a result, for the script and for the list without JavaScript. The `perfdealer_template_path` filter changes the file. A template that fails is skipped, and ours is used. The status header and Copy diagnostics list the files found.
 * New: "Any or all" of the ticked categories: a Display setting, overridable on the block and with the shortcode attribute `category_match`; with "all", a dealer must be in every ticked category.
 * New: opening hours for visitors: an "Open now" / "Closed now, opens …" / "Temporarily closed" badge worked out in the visitor's browser (no request anywhere; `hours.js` loads only when a dealer has weekly hours), an "Opening hours" table in each result with special dates for the next 30 days, and the weekly table in the list for visitors without JavaScript. CSV import and export carry `timezone`, `temporarily_closed`, `hours_mon` to `hours_sun` and `hours_special`.
