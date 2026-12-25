@@ -142,7 +142,26 @@ class LocatorTest extends WP_UnitTestCase {
 	 * @depends test_lab_fixture_prints_no_private_field_for_any_dealer
 	 */
 	public function test_lab_fixture_dealers_do_not_outlive_their_test(): void {
-		$left = get_posts(
+		$this->assertSame( array(), $this->lab_dealer_ids() );
+	}
+
+	/**
+	 * The control for the test above: the same lookup must find a lab dealer, so an empty result means "rolled back",
+	 * not "the lookup matches nothing".
+	 */
+	public function test_lab_lookup_finds_a_lab_dealer(): void {
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		update_post_meta( $id, '_perfdealer_key', 'lab-control' );
+		$this->assertSame( array( $id ), $this->lab_dealer_ids() );
+	}
+
+	/**
+	 * Ids of every perfdealer whose import key starts with `lab-`, in any status.
+	 *
+	 * @return int[]
+	 */
+	private function lab_dealer_ids(): array {
+		return get_posts(
 			array(
 				'post_type'      => 'perfdealer',
 				'post_status'    => 'any',
@@ -153,7 +172,6 @@ class LocatorTest extends WP_UnitTestCase {
 				'meta_compare'   => 'LIKE',
 			)
 		);
-		$this->assertSame( array(), $left );
 	}
 
 	public function test_no_dealers_shows_only_the_message(): void {
