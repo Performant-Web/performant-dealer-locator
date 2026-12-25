@@ -133,3 +133,18 @@
 .perfdealer-locator .perfdealer-hours .perfdealer-today td {
 	font-weight: 700;
 }
+.perfdealer-cluster span {
+	display: block;
+	inline-size: 36px;
+	block-size: 36px;
+	border: 3px solid #fff;
+	border-radius: 50%;
+	background: #1e1e1e;
+	color: #fff;
+	font: 700 14px/30px sans-serif;
+	text-align: center;
+}
+.perfdealer-cluster:focus-visible span {
+	outline: 3px solid var(--perfdealer-accent, #1d4ed8);
+	outline-offset: 2px;
+}

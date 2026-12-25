@@ -43,6 +43,10 @@ return array(
 		'type'    => 'bool',
 		'default' => false,
 	),
+	'clusters'             => array(
+		'type'    => 'bool',
+		'default' => true,
+	),
 	'tile_url'             => array(
 		'type'     => 'url',
 		'default'  => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',

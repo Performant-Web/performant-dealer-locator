@@ -37,6 +37,7 @@
 		}
 		return null;
 	}
+	const CLUSTER_OVER = 50;
 
 	function escape( text ) {
 		return String( text ).replace(
@@ -158,6 +159,25 @@
 		} );
 	}
 
+	// cluster.js, once per page, only when asked for.
+	let clusterLoad = null;
+	function loadCluster( src ) {
+		if ( ! clusterLoad ) {
+			clusterLoad = new Promise( ( resolve, reject ) => {
+				if ( ! /^https?:\/\//i.test( src ) ) {
+					reject( new Error( 'bad address' ) );
+					return;
+				}
+				const script = document.createElement( 'script' );
+				script.src = src;
+				script.onload = resolve;
+				script.onerror = reject;
+				document.head.appendChild( script );
+			} );
+		}
+		return clusterLoad;
+	}
+
 	function start( root, area ) {
 		const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
 		const map = baseMap( area, config, () =>
@@ -166,8 +186,34 @@
 		const markers = L.layerGroup().addTo( map );
 		let byId = {};
 		let cats = {};
+		let grouper = null;
+		let clusterOn = false;
+		let clusterFailed = false;
+		let latest = null;
 
+		// More than 50 located dealers: group them with cluster.js; if it fails to load, draw every marker.
 		function draw( detail ) {
+			latest = detail;
+			const wanted =
+				config.clusters &&
+				! clusterFailed &&
+				detail.dealers.length > CLUSTER_OVER;
+			if ( wanted && ! window.perfdealerCluster ) {
+				loadCluster( config.clusterJs ).then(
+					() => latest === detail && drawNow( detail, true ),
+					() => {
+						clusterFailed = true;
+						if ( latest === detail ) {
+							drawNow( detail, false );
+						}
+					}
+				);
+				return;
+			}
+			drawNow( detail, wanted );
+		}
+
+		function drawNow( detail, clustered ) {
 			markers.clearLayers();
 			byId = {};
 			cats = {};
@@ -175,6 +221,7 @@
 				cats[ c.id ] = c;
 			} );
 			const points = [];
+			const entries = [];
 			detail.dealers.forEach( ( d ) => {
 				const number = d.number === null ? '' : d.number;
 				const ids = d.categories || [];
@@ -201,14 +248,32 @@
 						} )
 					)
 				);
-				marker.addTo( markers );
 				byId[ d.id ] = marker;
+				entries.push( { id: d.id, marker } );
+				if ( ! clustered ) {
+					marker.addTo( markers );
+				}
 				points.push( [ d.lat, d.lng ] );
 			} );
+			if ( clustered ) {
+				grouper =
+					grouper ||
+					window.perfdealerCluster.create( map, markers, {
+						radius: Math.min( 200, Math.max( 10, config.clusterRadius || 60 ) ),
+						label: ( n ) =>
+							( config.labels.cluster || '%d' ).replace( '%d', n ),
+					} );
+			} else if ( grouper ) {
+				grouper.off();
+			}
+			clusterOn = clustered;
 			if ( points.length === 1 ) {
 				map.setView( points[ 0 ], START_ZOOM );
 			} else if ( points.length ) {
 				map.fitBounds( points, { padding: [ 24, 24 ] } );
+			}
+			if ( clustered ) {
+				grouper.draw( entries );
 			}
 		}
 
@@ -217,7 +282,14 @@
 		);
 		root.addEventListener( 'perfdealer:show', ( event ) => {
 			const marker = byId[ event.detail.id ];
-			if ( marker ) {
+			if ( marker && clusterOn ) {
+				// Zoom to where the dealer is not inside a cluster, then open it.
+				map.setView( marker.getLatLng(), grouper.zoomFor( event.detail.id ), {
+					animate: false,
+				} );
+				grouper.render();
+				marker.openPopup();
+			} else if ( marker ) {
 				map.setView(
 					marker.getLatLng(),
 					Math.max( map.getZoom(), START_ZOOM )
