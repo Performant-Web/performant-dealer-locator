@@ -364,4 +364,38 @@ class DealerEditorTest extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.com/old', $this->meta( $id, 'cf_catalogue' ) );
 		$this->assertContains( 'Catalogue: Enter an address starting with http:// or https://', $this->errors() );
 	}
+
+	public function test_overlapping_hours_keep_the_old_week_and_the_phone_still_saves() {
+		$old = (string) \Performant\DealerLocator\Hours::sanitize_week( array( 'mon' => array( array( '09:00', '17:00' ) ) ) );
+		$id  = $this->dealer( 'publish', array( '_perfdealer_hours_week' => $old ) );
+		$this->submit(
+			$id,
+			array(
+				'phone'      => '555-1',
+				'hours_week' => array( 'mon' => array( array( 'from' => '09:00', 'to' => '12:00' ), array( 'from' => '11:00', 'to' => '13:00' ) ) ),
+			)
+		);
+		$this->assertSame( '555-1', $this->meta( $id, 'phone' ) );
+		$this->assertSame( $old, $this->meta( $id, 'hours_week' ) );
+		$this->assertContains( 'Weekly hours: two openings on Monday overlap', $this->errors() );
+	}
+
+	public function test_valid_hours_are_stored_as_json() {
+		$id = $this->dealer();
+		$this->submit(
+			$id,
+			array(
+				'hours_week'    => array( 'mon' => array( array( 'from' => '09:00', 'to' => '17:00' ) ), 'tue' => array( 'closed' => '1' ) ),
+				'hours_special' => array( array( 'date' => '2026-12-25', 'intervals' => array( 'closed' => '1' ) ) ),
+				'tz'            => 'Europe/Paris',
+				'closed'        => '1',
+			)
+		);
+		$week = json_decode( $this->meta( $id, 'hours_week' ), true );
+		$this->assertSame( array( array( '09:00', '17:00' ) ), $week['mon'] );
+		$this->assertSame( array(), $week['tue'] );
+		$this->assertSame( '[{"date":"2026-12-25","closed":true}]', $this->meta( $id, 'hours_special' ) );
+		$this->assertSame( 'Europe/Paris', $this->meta( $id, 'tz' ) );
+		$this->assertSame( '1', (string) $this->meta( $id, 'closed' ) );
+	}
 }

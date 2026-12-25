@@ -166,6 +166,7 @@ final class DealerType {
 			'show_fax'   => 1,
 			'geo'        => 'none',
 		);
+		self::register_hours_meta();
 		foreach ( $defs as $name => $def ) {
 			$limit = self::TEXT_LIMITS[ $name ] ?? 0;
 			if ( 'description' === $def[1] ) {
@@ -187,6 +188,30 @@ final class DealerType {
 				$args['default'] = $defaults[ $name ];
 			}
 			register_post_meta( self::POST_TYPE, '_perfdealer_' . $name, $args );
+		}
+	}
+
+	/**
+	 * Register the F10 hours meta; the rules are in Hours.
+	 */
+	private static function register_hours_meta(): void {
+		$defs = array(
+			'hours_week'    => array( 'string', array( Hours::class, 'sanitize_week' ) ),
+			'hours_special' => array( 'string', array( Hours::class, 'sanitize_special' ) ),
+			'tz'            => array( 'string', array( Hours::class, 'sanitize_tz' ) ),
+			'closed'        => array( 'integer', array( self::class, 'sanitize_flag' ) ),
+		);
+		foreach ( $defs as $name => $def ) {
+			register_post_meta(
+				self::POST_TYPE,
+				'_perfdealer_' . $name,
+				array(
+					'type'              => $def[0],
+					'single'            => true,
+					'show_in_rest'      => false,
+					'sanitize_callback' => $def[1],
+				)
+			);
 		}
 	}
 

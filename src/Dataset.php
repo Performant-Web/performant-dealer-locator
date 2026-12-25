@@ -21,7 +21,7 @@ final class Dataset {
 	/**
 	 * The only keys a dealer may have besides id and name (SPEC F1).
 	 */
-	private const PUBLIC_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'custom', 'categories' );
+	private const PUBLIC_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'custom', 'categories', 'hours_week', 'hours_special', 'tz', 'closed' );
 
 	private const TEXT_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'website', 'hours', 'description' );
 
@@ -43,6 +43,8 @@ final class Dataset {
 		add_action( 'delete_attachment', array( self::class, 'on_attachment_deleted' ), 10, 1 );
 		add_action( 'deleted_post', array( self::class, 'on_post_change' ), 10, 2 );
 		add_action( 'set_object_terms', array( self::class, 'on_post_change' ), 10, 1 );
+		add_action( 'update_option_timezone_string', array( self::class, 'changed' ) );
+		add_action( 'update_option_gmt_offset', array( self::class, 'changed' ) );
 		foreach ( array( 'created', 'edited', 'delete' ) as $event ) {
 			add_action( $event . '_' . DealerType::TAXONOMY, array( self::class, 'changed' ) );
 		}
@@ -222,6 +224,8 @@ final class Dataset {
 				$public['image_alt'] = $alt;
 			}
 		}
+		$public += Hours::public_fields( $id );
+
 		$custom = CustomFields::public_values( $id );
 		if ( array() !== $custom ) {
 			$public['custom'] = $custom;

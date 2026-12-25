@@ -74,6 +74,7 @@ final class DealerEditor {
 		DealerEditorLocation::row( $post, 'fax', $fields['fax'], 'show_fax', __( 'Show fax on the site', 'performant-dealer-locator' ) );
 		DealerEditorLocation::row( $post, 'website', $fields['website'] );
 		DealerEditorLocation::row( $post, 'hours', $fields['hours'] );
+		HoursEditor::render( $post );
 		DealerEditorLocation::row( $post, 'description', $fields['description'] );
 		DealerEditorLocation::row( $post, 'image', $fields['image'] );
 		DealerEditorLocation::custom_rows( $post );
@@ -119,6 +120,9 @@ final class DealerEditor {
 		}
 		update_post_meta( $post_id, '_perfdealer_geo', $geo );
 
+		foreach ( HoursEditor::save( $post_id ) as $message ) {
+			self::add_error( $message );
+		}
 		self::save_custom( $post_id, isset( $posted['custom'] ) && is_array( $posted['custom'] ) ? $posted['custom'] : array() );
 		$fields = DealerEditorLocation::fields();
 		foreach ( $result['errors'] as $name => $message ) {

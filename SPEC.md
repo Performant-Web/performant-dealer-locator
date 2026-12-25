@@ -399,7 +399,7 @@ Times use the visitor's locale. A result also has "Opening hours": the weekly ta
 - [ ] Given a dealer open 09:00 to 17:00 in `America/Toronto` and a test clock at 12:00 there, then "Open now until 17:00"; at 18:00, "Closed now, opens Mon 09:00" or "opens at 09:00 tomorrow's day name"; at 12:00 with a special date of that day "closed", then "Closed now".
 - [ ] Given an interval `22:00` to `02:00` on Friday and a clock at 01:00 Saturday, then "Open now until 02:00".
 - [ ] Given `closed` set and a clock inside an interval, then "Temporarily closed".
-- [ ] Given hours with an end that equals the start, or two overlapping intervals, then the field keeps its earlier value and the dealer screen names it.
+- [x] Given hours with an end that equals the start, or two overlapping intervals, then the field keeps its earlier value and the dealer screen names it.
 - [ ] Given a dealer that has only the v0.1 text hours, then the result looks as in v0.1 and `hours.js` is not loaded when no dealer has structured hours.
 - [ ] Given JavaScript off, then the weekly table is in the list and there is no badge.
 - [ ] Given the clock at a daylight-saving change in the dealer's zone, then the state matches that zone's local time.

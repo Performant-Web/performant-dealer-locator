@@ -19,7 +19,7 @@ use WP_UnitTestCase;
  */
 class DatasetTest extends WP_UnitTestCase {
 
-	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'custom', 'categories' );
+	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'custom', 'categories', 'hours_week', 'hours_special', 'tz', 'closed' );
 
 	public function set_up(): void {
 		parent::set_up();
@@ -93,6 +93,31 @@ class DatasetTest extends WP_UnitTestCase {
 		$this->assertSame( Dataset::version(), $data['version'] );
 		$this->assertStringNotContainsString( 'secret@example.com', Dataset::get() );
 		$this->assertStringNotContainsString( 'hush', Dataset::get() );
+	}
+
+	public function test_hours_keys(): void {
+		update_option( 'timezone_string', 'America/Toronto' );
+		$week = wp_json_encode( array( 'mon' => array( array( '09:00', '17:00' ) ) ) );
+		$old  = gmdate( 'Y-m-d', strtotime( '-8 days' ) );
+		$new  = gmdate( 'Y-m-d', strtotime( '-6 days' ) );
+		$this->dealer(
+			array(
+				'hours_week'    => $week,
+				'hours_special' => wp_json_encode( array( array( 'date' => $old, 'closed' => true ), array( 'date' => $new, 'closed' => true ) ) ),
+			)
+		);
+		$this->dealer( array( 'hours' => 'Mon-Fri', 'closed' => 1 ), array( 'post_title' => 'Text' ) );
+		$by   = array_column( $this->build()['dealers'], null, 'name' );
+		$full = $by['Dealer'];
+		$this->assertSame( 'America/Toronto', $full['tz'] );
+		$this->assertSame( array( array( 'date' => $new, 'closed' => true ) ), $full['hours_special'] );
+		$this->assertArrayNotHasKey( 'closed', $full );
+		$text = $by['Text'];
+		$this->assertSame( 'Mon-Fri', $text['hours'] );
+		$this->assertTrue( $text['closed'] );
+		$this->assertArrayNotHasKey( 'hours_week', $text );
+		$this->assertArrayNotHasKey( 'tz', $text );
+		$this->assertArrayNotHasKey( 'hours_special', $text );
 	}
 
 	public function test_fax_follows_its_show_switch(): void {
