@@ -20,7 +20,8 @@ test.describe( 'Dealer editor', () => {
 		if ( testsCli( list ).trim() !== '' ) {
 			testsCli( `wp post delete $(${ list }) --force` );
 		}
-		// A failed cleanup fails this spec, not the lifecycle spec's uninstall scan.
+		// A failed cleanup fails this spec, not the lifecycle spec's uninstall scan. With one worker,
+		// Playwright runs the files in path order, so org/lifecycle.spec.ts comes after this one.
 		expect( testsCli( list ).trim() ).toBe( '' );
 	} );
 
