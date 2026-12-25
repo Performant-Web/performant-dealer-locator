@@ -23,10 +23,16 @@ final class CustomFields {
 	public const META_PREFIX = '_perfdealer_cf_';
 
 	/**
-	 * Register the value meta of every defined field (not in REST).
+	 * Register the value meta only on requests that can write dealer meta, so a front-end load never reads the
+	 * autoload-off definitions option (SPEC §10: +0 queries). Every writer also goes through save_value() or sanitize().
 	 */
 	public static function init(): void {
-		add_action( 'init', array( self::class, 'register_meta' ) );
+		if ( wp_doing_cron() ) {
+			add_action( 'init', array( self::class, 'register_meta' ) );
+			return;
+		}
+		add_action( 'admin_init', array( self::class, 'register_meta' ) );
+		add_action( 'rest_api_init', array( self::class, 'register_meta' ) );
 	}
 
 	/**
