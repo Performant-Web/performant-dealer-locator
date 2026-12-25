@@ -19,7 +19,7 @@ use WP_UnitTestCase;
  */
 class DatasetTest extends WP_UnitTestCase {
 
-	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'categories' );
+	private const WHITELIST = array( 'id', 'name', 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'categories' );
 
 	public function set_up(): void {
 		parent::set_up();
@@ -93,6 +93,29 @@ class DatasetTest extends WP_UnitTestCase {
 		$this->assertSame( Dataset::version(), $data['version'] );
 		$this->assertStringNotContainsString( 'secret@example.com', Dataset::get() );
 		$this->assertStringNotContainsString( 'hush', Dataset::get() );
+	}
+
+	public function test_fax_follows_its_show_switch(): void {
+		$id = $this->dealer( array( 'fax' => '555-1', 'show_fax' => 0, 'description' => "One\nTwo" ) );
+		$this->assertArrayNotHasKey( 'fax', $this->build()['dealers'][0] );
+		$this->assertSame( "One\nTwo", $this->build()['dealers'][0]['description'] );
+		update_post_meta( $id, '_perfdealer_show_fax', 1 );
+		$this->assertSame( '555-1', $this->build()['dealers'][0]['fax'] );
+	}
+
+	public function test_image_is_on_the_site_host_and_goes_when_the_attachment_does(): void {
+		$att = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		update_post_meta( $att, '_wp_attachment_image_alt', 'A field' );
+		$this->dealer( array( 'image' => $att ) );
+		$dealer = $this->build()['dealers'][0];
+		$this->assertSame( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( $dealer['image'], PHP_URL_HOST ) );
+		$this->assertSame( 'A field', $dealer['image_alt'] );
+
+		wp_delete_attachment( $att, true );
+		$this->assertTrue( Jobs::is_running( 'dataset' ) );
+		$dealer = $this->build()['dealers'][0];
+		$this->assertArrayNotHasKey( 'image', $dealer );
+		$this->assertArrayNotHasKey( 'image_alt', $dealer );
 	}
 
 	public function test_a_latitude_alone_publishes_neither_coordinate(): void {

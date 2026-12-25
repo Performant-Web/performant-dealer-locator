@@ -21,9 +21,9 @@ final class Dataset {
 	/**
 	 * The only keys a dealer may have besides id and name (SPEC F1).
 	 */
-	private const PUBLIC_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'categories' );
+	private const PUBLIC_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'lat', 'lng', 'phone', 'email', 'website', 'hours', 'fax', 'description', 'image', 'image_alt', 'categories' );
 
-	private const TEXT_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'website', 'hours' );
+	private const TEXT_FIELDS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country', 'website', 'hours', 'description' );
 
 	/**
 	 * Whether this request already started a build that no batch has begun yet.
@@ -40,6 +40,7 @@ final class Dataset {
 		add_action( 'save_post_' . DealerType::POST_TYPE, array( self::class, 'on_save' ), 10, 1 );
 		add_action( 'trashed_post', array( self::class, 'on_post_change' ), 10, 1 );
 		add_action( 'untrashed_post', array( self::class, 'on_post_change' ), 10, 1 );
+		add_action( 'delete_attachment', array( self::class, 'on_attachment_deleted' ), 10, 1 );
 		add_action( 'deleted_post', array( self::class, 'on_post_change' ), 10, 2 );
 		add_action( 'set_object_terms', array( self::class, 'on_post_change' ), 10, 1 );
 		foreach ( array( 'created', 'edited', 'delete' ) as $event ) {
@@ -57,6 +58,28 @@ final class Dataset {
 			return;
 		}
 		self::changed();
+	}
+
+	/**
+	 * An attachment is going: rebuild when a dealer uses it as its image (SPEC F9).
+	 *
+	 * @param int $post_id Attachment.
+	 */
+	public static function on_attachment_deleted( $post_id ): void {
+		$used = get_posts(
+			array(
+				'post_type'      => DealerType::POST_TYPE,
+				'post_status'    => 'any',
+				'meta_key'       => '_perfdealer_image', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One bounded lookup, only when an attachment is deleted.
+				'meta_value'     => (string) (int) $post_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+			)
+		);
+		if ( array() !== $used ) {
+			self::changed();
+		}
 	}
 
 	/**
@@ -184,10 +207,19 @@ final class Dataset {
 			$public['lat'] = round( (float) $meta( 'lat' ), 6 );
 			$public['lng'] = round( (float) $meta( 'lng' ), 6 );
 		}
-		foreach ( array( 'phone', 'email' ) as $name ) {
+		foreach ( array( 'phone', 'email', 'fax' ) as $name ) {
 			$value = self::clean( (string) $meta( $name ) );
 			if ( '' !== $value && 1 === (int) $meta( 'show_' . $name ) ) {
 				$public[ $name ] = $value;
+			}
+		}
+		$image = (int) $meta( 'image' );
+		$url   = 0 < $image && wp_attachment_is_image( $image ) ? wp_get_attachment_image_url( $image, 'medium' ) : false;
+		if ( $url ) {
+			$public['image'] = $url;
+			$alt             = self::clean( (string) get_post_meta( $image, '_wp_attachment_image_alt', true ) );
+			if ( '' !== $alt ) {
+				$public['image_alt'] = $alt;
 			}
 		}
 		$terms = wp_get_object_terms( $id, DealerType::TAXONOMY, array( 'fields' => 'ids' ) );

@@ -1,4 +1,39 @@
-/* The dealer editor: "Find on map" (one geocoder lookup per click, through POST /geocode-dealer) and "Place on map" (the picker, loaded on its press). Vanilla JS, no build. */
+/* The dealer editor: the image row (WordPress's own media dialog), "Find on map" (one geocoder lookup per click, through POST /geocode-dealer) and "Place on map" (the picker, loaded on its press). Vanilla JS, no build. */
+( function () {
+	const choose = document.getElementById( 'perfdealer-image-choose' );
+	const remove = document.getElementById( 'perfdealer-image-remove' );
+	const input = document.getElementById( 'perfdealer_image' );
+	const preview = document.getElementById( 'perfdealer-image-preview' );
+	if ( ! choose || ! remove || ! input || ! preview || ! window.wp || ! window.wp.media ) {
+		return;
+	}
+	let frame = null;
+	choose.addEventListener( 'click', function () {
+		if ( ! frame ) {
+			frame = window.wp.media( {
+				library: { type: 'image' },
+				multiple: false,
+			} );
+			frame.on( 'select', function () {
+				const item = frame.state().get( 'selection' ).first().toJSON();
+				const size = item.sizes && item.sizes.medium ? item.sizes.medium : item;
+				const img = document.createElement( 'img' );
+				img.src = size.url;
+				img.alt = item.alt || '';
+				preview.replaceChildren( img );
+				input.value = item.id;
+				remove.hidden = false;
+			} );
+		}
+		frame.open();
+	} );
+	remove.addEventListener( 'click', function () {
+		input.value = '';
+		preview.replaceChildren();
+		remove.hidden = true;
+	} );
+} )();
+
 ( function () {
 	const button = document.getElementById( 'perfdealer-find-on-map' );
 	const status = document.getElementById( 'perfdealer-find-status' );

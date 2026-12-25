@@ -154,4 +154,35 @@ class DealerTypeTest extends WP_UnitTestCase {
 		$this->dealer();
 		$this->assertTrue( DealerType::at_cap() );
 	}
+
+	public function test_f9_meta_is_registered_with_show_fax_defaulting_to_one() {
+		foreach ( array( 'fax', 'show_fax', 'description', 'image' ) as $name ) {
+			$this->assertTrue( registered_meta_key_exists( 'post', '_perfdealer_' . $name, 'perfdealer' ), $name );
+		}
+		$id = $this->dealer();
+		$this->assertSame( 1, get_post_meta( $id, '_perfdealer_show_fax', true ) );
+	}
+
+	public function test_fax_and_description_are_cut_and_description_keeps_line_breaks() {
+		$text   = "line one\nline two" . str_repeat( 'x', 1200 );
+		$result = DealerType::validate(
+			array(
+				'fax'         => str_repeat( '9', 50 ),
+				'description' => $text,
+			)
+		);
+		$this->assertSame( 40, mb_strlen( $result['clean']['fax'] ) );
+		$this->assertSame( 1000, mb_strlen( $result['clean']['description'] ) );
+		$this->assertStringContainsString( "line one\nline two", $result['clean']['description'] );
+	}
+
+	public function test_an_image_must_be_an_image_attachment() {
+		$id  = $this->dealer();
+		$bad = DealerType::validate( array( 'image' => '999999' ), $id );
+		$this->assertArrayNotHasKey( 'image', $bad['clean'] );
+		$this->assertSame( 'Choose an image from the Media Library', $bad['errors']['image'] );
+		$att = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$this->assertSame( $att, DealerType::validate( array( 'image' => (string) $att ), $id )['clean']['image'] );
+		$this->assertSame( '', DealerType::validate( array( 'image' => '' ), $id )['clean']['image'] );
+	}
 }

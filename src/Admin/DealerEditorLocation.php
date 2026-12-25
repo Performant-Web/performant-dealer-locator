@@ -32,8 +32,11 @@ final class DealerEditorLocation {
 			'country'       => array( __( 'Country', 'performant-dealer-locator' ), 'country', 0 ),
 			'phone'         => array( __( 'Phone', 'performant-dealer-locator' ), 'text', 40 ),
 			'email'         => array( __( 'Email', 'performant-dealer-locator' ), 'email', 254 ),
+			'fax'           => array( __( 'Fax', 'performant-dealer-locator' ), 'text', 40 ),
 			'website'       => array( __( 'Website', 'performant-dealer-locator' ), 'url', 2000 ),
 			'hours'         => array( __( 'Hours', 'performant-dealer-locator' ), 'textarea', 500 ),
+			'description'   => array( __( 'Description', 'performant-dealer-locator' ), 'textarea', 1000 ),
+			'image'         => array( __( 'Image', 'performant-dealer-locator' ), 'image', 0 ),
 			'lat'           => array( __( 'Latitude', 'performant-dealer-locator' ), 'decimal', 20 ),
 			'lng'           => array( __( 'Longitude', 'performant-dealer-locator' ), 'decimal', 20 ),
 			'private_email' => array( __( 'Private email', 'performant-dealer-locator' ), 'email', 254 ),
@@ -65,6 +68,10 @@ final class DealerEditorLocation {
 		$field = DealerEditor::FIELD . '[' . $name . ']';
 		$value = (string) get_post_meta( $post->ID, '_perfdealer_' . $name, true );
 		echo '<tr><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( $def[0] ) . '</label></th><td>';
+		if ( 'image' === $def[1] ) {
+			self::image_cell( $post, $id, $field, $def[0] );
+			return;
+		}
 		if ( 'country' === $def[1] ) {
 			echo '<select id="' . esc_attr( $id ) . '" name="' . esc_attr( $field ) . '"><option value=""></option>';
 			foreach ( Countries::all() as $code => $label ) {
@@ -81,6 +88,28 @@ final class DealerEditorLocation {
 		if ( '' !== $show ) {
 			$on = '0' !== (string) get_post_meta( $post->ID, '_perfdealer_' . $show, true ) || ! metadata_exists( 'post', $post->ID, '_perfdealer_' . $show );
 			echo ' <label><input type="checkbox" name="' . esc_attr( DealerEditor::FIELD . '[' . $show . ']' ) . '" value="1"' . checked( $on, true, false ) . '> ' . esc_html( $show_label ) . '</label>';
+		}
+		echo '</td></tr>';
+	}
+
+	/**
+	 * The image row: thumbnail, hidden id, Choose and Remove (SPEC F9).
+	 *
+	 * @param \WP_Post $post  Dealer.
+	 * @param string   $id    Input id.
+	 * @param string   $field Input name.
+	 * @param string   $label Row label.
+	 */
+	private static function image_cell( \WP_Post $post, string $id, string $field, string $label ): void {
+		$stored = (int) get_post_meta( $post->ID, '_perfdealer_image', true );
+		$ok     = $stored > 0 && wp_attachment_is_image( $stored );
+		echo '<tr><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( $label ) . '</label></th><td>';
+		echo '<div id="perfdealer-image-preview">' . ( $ok ? wp_get_attachment_image( $stored, 'medium' ) : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WordPress's own image markup.
+		echo '<input type="hidden" id="' . esc_attr( $id ) . '" name="' . esc_attr( $field ) . '" value="' . ( $stored > 0 ? (int) $stored : '' ) . '">';
+		echo '<button type="button" class="button" id="perfdealer-image-choose">' . esc_html__( 'Choose image', 'performant-dealer-locator' ) . '</button>';
+		echo ' <button type="button" class="button" id="perfdealer-image-remove"' . ( $stored > 0 ? '' : ' hidden' ) . '>' . esc_html__( 'Remove image', 'performant-dealer-locator' ) . '</button>';
+		if ( $stored > 0 && ! $ok ) {
+			echo ' <span class="description">' . esc_html__( 'The image was removed from the Media Library', 'performant-dealer-locator' ) . '</span>';
 		}
 		echo '</td></tr>';
 	}
