@@ -164,6 +164,7 @@ final class Cli {
 	 */
 	public static function import_file( string $file, bool $dry_only, bool $delete_missing ): array {
 		Lifecycle::maybe_upgrade();
+		CustomFields::register_meta(); // Not hooked on WP-CLI loads, so a plain front-end load costs no query (SPEC §10).
 		if ( ! is_file( $file ) ) {
 			/* translators: %s: file path */
 			return self::result( 2, array(), array( sprintf( __( 'File not found: %s', 'performant-dealer-locator' ), $file ) ) );
