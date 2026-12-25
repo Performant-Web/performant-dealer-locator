@@ -168,9 +168,9 @@ final class CategoryMarker {
 	 */
 	private static function swatches( string $current ): void {
 		echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'Marker colour', 'performant-dealer-locator' ) . '</legend>';
-		echo '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 6px 0"><input type="radio" name="perfdealer_color" value=""' . checked( $current, '', false ) . '> ' . esc_html__( 'None', 'performant-dealer-locator' ) . '</label>';
+		echo '<label style="display:inline-flex;align-items:center;gap:4px;padding-right:16px"><input type="radio" name="perfdealer_color" value=""' . checked( $current, '', false ) . '> ' . esc_html__( 'None', 'performant-dealer-locator' ) . '</label>';
 		foreach ( self::colors() as $key => $hex ) {
-			echo '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 6px 0"><input type="radio" name="perfdealer_color" value="' . esc_attr( $key ) . '"' . checked( $current, $key, false ) . '>';
+			echo '<label style="display:inline-flex;align-items:center;gap:4px;padding-right:16px"><input type="radio" name="perfdealer_color" value="' . esc_attr( $key ) . '"' . checked( $current, $key, false ) . '>';
 			echo ' <span aria-hidden="true" style="display:inline-block;width:24px;height:24px;border:1px solid #8c8f94;background:' . esc_attr( $hex ) . '"></span> ' . esc_html( self::label( $key ) ) . '</label>';
 		}
 		echo '</fieldset>';
@@ -226,6 +226,8 @@ final class CategoryMarker {
 			return;
 		}
 		wp_enqueue_media();
+		// WordPress's .button display wins over the hidden attribute; keep "Remove" hidden when there's no image.
+		wp_add_inline_style( 'common', '#perfdealer-icon-remove[hidden]{display:none}' );
 		wp_enqueue_script( 'perfdealer-category-marker', plugins_url( 'assets/category-marker.js', PERFDEALER_FILE ), array( 'media-editor' ), PERFDEALER_VERSION, true );
 	}
 }
