@@ -7,7 +7,7 @@
 | Slug | `performant-dealer-locator` (free on WordPress.org when checked 2026-12-06; recheck before submission) |
 | Status | draft |
 | Category | business-sites |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-dealer-locator.md` (figures of 2026-12-06), rechecked in §4 and §16 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -85,6 +85,25 @@ This is a well-served category. We do not try to out-feature the leader on maps;
 | *Paid add-on:* search widget | later | §7 |
 | *Paid add-on:* search statistics | later | §7 |
 
+**v0.2 parity rows.** Each *later* row above becomes a feature in v0.2 (§8, F9 to F17), except where the last column says it stays later. The v0.1 rows above are unchanged.
+
+| Their free version | Ours in v0.2 | Where |
+| --- | --- | --- |
+| Search by category with AND | **v0.2**: the owner chooses "any" or "all" of the ticked categories, in settings or on the block | F12 |
+| Per-location landing pages | **v0.2**: one page per published dealer, off until the owner switches it on | F14 |
+| Fax, description, image | **v0.2** | F9 |
+| Structured opening hours, Open now badge, special hours, closed states | **v0.2**: a weekly table, special dates, a "temporarily closed" switch, and an Open now badge worked out in the visitor's browser; the v0.1 free-text field stays | F10 |
+| Custom fields manager | **v0.2**: up to 10 extra public text or link fields | F11 |
+| Custom, per-category, numbered markers; clusters; colours | **v0.2**: a colour or an image from the Media Library for each category, and clusters drawn by our own code | F13 |
+| Section editor | not in v0.2: the result's layout is changed with a template override (F16), not an editor | F16 |
+| Template overrides | **v0.2**: the result and the dealer page, from the theme | F16 |
+| Settings import and export | **v0.2**: the Display settings and the custom field definitions as a JSON file | F17 |
+| *Paid add-on:* search widget | **v0.2**: a search box block and shortcode that send the visitor to the locator's page | F15 |
+| *Paid add-on:* search statistics | not in v0.2: it stores what visitors typed, which is new personal data (decision for Mike, in the pull request) | — |
+| Setup wizard, admin alerts | not in v0.2: alerts break STANDARDS N1 to N3 (pain P2), and the empty state is the guide | — |
+| WPML and Polylang | stays **later**: this file states nothing about their interfaces (§15, question 2) | §15 |
+| More filters | **v0.2**: the new hooks listed in §9 (v0.2 hooks), added with the feature that needs each | F16 |
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -125,6 +144,22 @@ The plugin does the whole "where to buy" job for one site, and all of it is free
 - **Google Maps in any form** (Must never 2).
 - **Routes drawn on the map:** the Directions link opens a map site instead.
 - **Dealers as WooCommerce customers or users:** dealers are records, not accounts, in v0.1.
+
+**v0.2 scope** (written 2026-12-25 from the later list; v0.1's table and text above are unchanged). Everything is free, needs no outside connection, no new Composer or npm dependency, and stores no new personal data.
+
+| Capability | In v0.2 |
+| --- | --- |
+| Fax, description and one image for a dealer (F9) | yes |
+| Structured opening hours, special dates, temporarily closed, Open now (F10) | yes |
+| Custom fields: up to 10 public fields (F11) | yes |
+| Category filter: any or all of the ticked categories (F12) | yes |
+| Marker colour or image for each category; clusters (F13) | yes |
+| A page for each dealer (F14) | yes, off by default |
+| Search box block and shortcode (F15) | yes |
+| Template overrides and the new hooks (F16) | yes |
+| Settings import and export (F17) | yes |
+
+**Not in v0.2** (each is a decision for Mike in the pull request that added this text): search statistics (stores visitor queries); a setup wizard and admin alerts; WPML and Polylang (§15); private custom fields (a new way to leak a private field, Must never 3); importing images from a URL (an outside request, Must never 6); a marker-cluster library (a new dependency; we write a small clusterer instead); a section editor. The v0.1 "not doing" list stands, except that the items it marks **later** are the v0.2 features above.
 
 ## 8. User flows and acceptance criteria
 
@@ -316,6 +351,119 @@ WP-CLI (a person at the shell counts as the owner):
 - [ ] Given each line of the status-header table, then the header shows that colour and text, and the higher line wins when two apply.
 - [ ] Given `wp performant-dealers import dealers.csv --dry-run`, then nothing changes and the counts and skipped rows are printed.
 
+**v0.2 flows (F9 to F17).** Written 2026-12-25 from the later list. v0.2 is done when every box below is ticked, on top of v0.1's. v0.2 issues do not wait for the v0.1 release. Same rules as above: `manage_options` for every admin screen, route and action; no outside request is added (§13); a field that breaks its rule keeps its earlier value, the dealer is still saved, and the dealer screen names the field. Nothing here changes a v0.1 behaviour when its setting is off or its field is empty.
+
+**v0.2 build order.** Milestone 6: F9 (the new fields and the public data's new keys) and F11 (custom fields), because every later feature reads the entry `Dataset` builds. Milestone 7: F10 (hours) and F12 (any or all). Milestone 8: F16 (templates and hooks), then F15 (search box) and F14 (dealer pages), which use the templates. Milestone 9: F13 (marker colours, images, clusters) and F17 (settings import and export). Each milestone ends with its lab tests (§12) green.
+
+**F9 Fuller dealer records.** Code: `DealerType`, `Admin\DealerEditor`, `Dataset`, `Import\Mapper`, `Export`. Three fields join F1's table; all registered post meta.
+
+| Field | Meta key | Public | Rules |
+| --- | --- | --- | --- |
+| Fax | `_perfdealer_fax` | when `_perfdealer_show_fax` is 1 (default 1) | text, 40 |
+| Description | `_perfdealer_description` | yes | plain text, 1,000; line breaks kept, no markup |
+| Image | `_perfdealer_image` | yes (as `image`, a URL, and `image_alt`) | the id of an image in the Media Library, chosen with WordPress's own media dialog; the public data holds the URL of the "medium" size and the image's alt text |
+
+CSV: columns `fax`, `show_fax`, `description` (the F2 rules: empty leaves alone, `-` clears, over-long text is cut with a warning). The image is not in the CSV and an import never changes it: setting it from an address would be an outside request (Must never 6). The export writes the three columns; importing the export changes nothing. The public data gets `fax`, `description`, `image`, `image_alt` when public and not empty. The result and the info window show them in this order after the phone: fax, description, image at the top of the result, with its alt text.
+- States: no image → no image markup; an image deleted from the Media Library → the field is empty in the data and the editor shows "The image was removed from the Media Library" beside "Choose image". A user who can't use the editor can't change it (permission as F1).
+- [ ] Given a dealer with a fax and "show fax" unticked, when the data is rebuilt, then its entry has no `fax`.
+- [ ] Given a dealer with an image, when the data is rebuilt, then the entry has `image` on the site's own host and `image_alt`, and the page makes no request to any other host for it.
+- [ ] Given the image is deleted from the Media Library, then the entry has no `image` after the next build and the dealer still saves.
+- [ ] Given a 1,200-character description is imported, then it is cut to 1,000 with a warning.
+- [ ] Given an export of dealers with the new fields, then re-importing it reports them all unchanged.
+
+**F10 Opening hours.** Code: `Hours` (rules, normalising, the text form), `Admin\HoursEditor` (the editor's rows), `Import\Mapper` (columns), `assets/hours.js` (the badge and the table, in the browser). Added to the dealer's meta (all public):
+
+| Field | Meta key | Rules |
+| --- | --- | --- |
+| Weekly hours | `_perfdealer_hours_week` | JSON text: for `mon` to `sun`, up to 3 intervals of `HH:MM` to `HH:MM`, 24-hour, `00:00` to `24:00`; a day with none is closed |
+| Special dates | `_perfdealer_hours_special` | JSON text: up to 40 entries, each a date `YYYY-MM-DD` and either "closed" or up to 3 intervals; replaces that date's weekly hours |
+| Time zone | `_perfdealer_tz` | an identifier from PHP's `timezone_identifiers_list()`; empty means the site's time zone |
+| Temporarily closed | `_perfdealer_closed` | 0 or 1 |
+
+An interval whose end is before its start runs past midnight into the next day. Two intervals in one day may not overlap, and start may not equal end. A break of the rules keeps the earlier value of that whole field and names it. The v0.1 free-text `_perfdealer_hours` is untouched and stays public; it is shown under the table, and alone when there is no structured hours (an upgrade changes nothing for a dealer that has only text).
+
+The editor shows seven rows (each with "Closed" or its intervals, "Add interval"), a list of special dates ("Add date"), a time-zone select, and the "Temporarily closed" box. CSV columns: `timezone`, `temporarily_closed` (`1`/`0`, `yes`/`no`), `hours_mon` to `hours_sun` (`closed`, or intervals like `09:00-12:00,13:00-17:00`) and `hours_special` (`2026-12-25=closed|2026-12-24=09:00-12:00`). F2's rules apply: empty leaves alone, `-` clears; a cell that breaks the format is a warning and is skipped. The public data gets `hours_week`, `hours_special` (only dates from 7 days ago on), `tz` and `closed` when set.
+
+*The badge.* `assets/hours.js` is loaded with the locator only when the public data holds at least one dealer with `hours_week`; it works out the state from the visitor's device clock in the dealer's time zone, using the browser's own `Intl` support, and sends nothing anywhere. Per dealer, the first line that applies:
+
+| State | Shown |
+| --- | --- |
+| `closed` is set | "Temporarily closed" |
+| Inside an interval today (a special date replaces the weekly day; an interval from yesterday that runs past midnight counts) | "Open now" and "until 17:00" |
+| Closed now and an interval opens later today | "Closed now" and "opens at 13:00" |
+| Closed now, and one opens in the next 7 days | "Closed now" and "opens Mon 09:00" |
+| Otherwise | "Closed" |
+| No structured hours | no badge; the free text only |
+
+Times use the visitor's locale. A result also has "Opening hours": the weekly table and the special dates in the next 30 days, with today marked. Without JavaScript the server prints the weekly table and no badge. A time zone the browser doesn't know shows the table and no badge.
+- [ ] Given a dealer open 09:00 to 17:00 in `America/Toronto` and a test clock at 12:00 there, then "Open now until 17:00"; at 18:00, "Closed now, opens Mon 09:00" or "opens at 09:00 tomorrow's day name"; at 12:00 with a special date of that day "closed", then "Closed now".
+- [ ] Given an interval `22:00` to `02:00` on Friday and a clock at 01:00 Saturday, then "Open now until 02:00".
+- [ ] Given `closed` set and a clock inside an interval, then "Temporarily closed".
+- [ ] Given hours with an end that equals the start, or two overlapping intervals, then the field keeps its earlier value and the dealer screen names it.
+- [ ] Given a dealer that has only the v0.1 text hours, then the result looks as in v0.1 and `hours.js` is not loaded when no dealer has structured hours.
+- [ ] Given JavaScript off, then the weekly table is in the list and there is no badge.
+- [ ] Given the clock at a daylight-saving change in the dealer's zone, then the state matches that zone's local time.
+
+**F11 Custom fields.** Code: `CustomFields` (definitions, sanitising, values), `Admin\FieldsTab` (the screen's fourth tab, "Fields"). The owner defines up to 10 fields: a label (50 characters), a type (`text`, 200 characters; or `link`, an `http` or `https` URL shown as a link with the label as its text), and the order. The key is made from the label once (`a` to `z`, `0` to `9`, `_`, 30 characters at most, unique, never changed by a later rename). Definitions are in the option `perfdealer_fields` (autoload off). A value is post meta `_perfdealer_cf_<key>`. Every custom field is public: there is no private kind (Must never 3; §6 and the pull request). The dealer editor gets a "More details" section with one input per field; the CSV gets a column `custom_<key>` per field (F2 rules); the public data has `custom`: `{ "<key>": "<value>" }` for the values that are not empty, and the labels come with the data (`custom_fields`: id order, `key`, `label`, `type`). The result shows each as "Label: value" after the description.
+- Removing a definition removes the field from the editor, the data and the CSV, and leaves the values in the dealers; adding a field with the same key brings them back. An import column `custom_<key>` for a key that isn't defined is ignored, and the dry run says so.
+- States: no fields defined → the tab says "No extra fields. Add one to show more about each dealer." with "Add field"; an 11th field → "Add field" is disabled with "10 fields is the limit"; a label that makes a key already in use gets a number added ("hours_2" style: `_2`). Saving needs `manage_options`; a subscriber gets 403.
+- [ ] Given a field "Brands" and a dealer with the value "Acme, Bolt", then the data has `custom.brands` and the result shows "Brands: Acme, Bolt".
+- [ ] Given a `link` value `javascript:alert(1)`, then it is rejected with the field named and the earlier value kept.
+- [ ] Given the field is removed and added again with the same label, then the dealers' values are back.
+- [ ] Given a CSV with `custom_brands`, then the values import; given `custom_unknown`, then the dry run reports the column as ignored.
+- [ ] Given a subscriber, then the Fields tab and `POST /fields` answer 403.
+
+**F12 Any or all categories.** Code: `assets/locator.js` (rule), `Front\Locator` (the option), `Front\Embed` (the attribute). New setting `category_match` (`any`, the default and v0.1's behaviour, or `all`) on the Display tab; the block and shortcode take `category_match` to override it (F7). With `all`, a dealer passes the ticked categories only when it is in every one of them. The block's own `categories` limit stays "any of these": it decides which dealers can be found at all, and `category_match` applies to what the visitor ticks inside that set. With nothing ticked, no filter. If `all` and two or more are ticked and no dealer is in all of them, the results region says "No dealer is in all of the ticked categories." instead of the "No dealer found" line.
+- [ ] Given dealers A (red), B (blue), C (red and blue) and `all` with red and blue ticked, then only C is listed; with `any`, A, B and C.
+- [ ] Given the default settings after an upgrade, then `any` applies and v0.1's tests pass unchanged.
+- [ ] Given `all` and the "all ticked categories" empty state, then that text is shown, and a postcode search's origin is computed from the filtered dealers only.
+- [ ] Given the shortcode with `category_match="all"` while the setting is `any`, then `all` applies on that page.
+
+**F13 Markers: colours, images, clusters.** Code: `Admin\CategoryMarker` (the fields on the category's own edit screen), `Dataset` (the category's `color`, `text` and `icon`), `assets/map.js`, `assets/cluster.js`. Each category has two optional term meta values: `perfdealer_color` (one of eight swatches, a fixed list that `perfdealer_marker_colors` may change; no free colour input, so the number's text colour, black or white, is chosen by us for contrast) and `perfdealer_icon` (the id of an image in the Media Library, shown at 32 pixels high). A dealer's marker uses the first of its categories, by term id, that has an icon, else the first that has a colour, else the default marker; the number stays on top in a badge. The public data's `categories` entries gain `color`, `text` and `icon` (the image's URL on the site's own host) when set.
+
+*Clusters.* New setting `clusters` (on by default; Display tab). `cluster.js` is loaded with `map.js` when the setting is on and more than 50 markers are to be drawn. It groups markers whose pins are within 60 pixels of each other at the current zoom, on a simple grid, draws a cluster as a circle with the count, and on press or Enter zooms to the cluster's bounds. A cluster is a button with the label "<n> dealers. Zoom in." and is reachable by keyboard. Numbered markers inside a cluster show again when it opens; the list is never clustered and holds everything the map does. At 50 markers or fewer, or with the setting off, nothing clusters.
+- States: no categories or none styled → the default marker, as in v0.1; an icon image deleted from the Media Library → that category falls back to its colour or the default; `cluster.js` fails to load → the markers are drawn unclustered and the list works.
+- [ ] Given a category with a colour, then its dealers' markers carry that colour, the number is readable (contrast at least 4.5:1) and the list entry's number matches.
+- [ ] Given a category with an icon, then the marker shows the icon, and the request log shows the image only from the site's host.
+- [ ] Given 120 located dealers in results, then clusters are drawn, a cluster's count equals the markers it covers, and pressing it zooms in.
+- [ ] Given 40 dealers, or `clusters` off, then every marker is drawn separately.
+- [ ] Given the default settings, a page with the locator still makes no request for `cluster.js` or any category image before "Show map".
+- [ ] Given a keyboard only, then a cluster is reachable and opens with Enter.
+
+**F14 A page for each dealer.** Code: `Front\DealerPage`, `Front\Templates` (F16), `DealerType` (the post type's visibility), `Lifecycle` (rewrite rules). New settings `dealer_pages` (off by default) and `pages_base` (the first part of the address, `dealers` by default, 50 characters, filterable with `perfdealer_pages_base`). While off, nothing changes: the post type stays not public (F1). While on, the post type is publicly queryable with the address `/<base>/<dealer slug>/`; only published dealers have a page (WordPress's own rule for drafts, trashed and private posts); the page uses the theme's single-post template, and our code replaces the content with the template `dealer-page.php` (F16). The content is made from the dealer's public entry, produced by the same `Dataset` function that builds the public data, so it can have no private field (Must never 3): name as the title, image, address, phone, fax, email, website, hours with the badge, description, custom fields, categories and Directions. It has no map and loads no outside host; it has a "Find other dealers" link when the owner has set `locator_page` (a setting, a page id; empty means no link). In the locator, each result gets a "View page" link when pages are on. Switching the setting or the base starts one rewrite-rule flush on the next page load; deactivation flushes them too (§14). Pages take the theme's and WordPress's search-engine behaviour, so with pages on they join the site's sitemap; the setting's help says so.
+- States: pages off → every dealer address answers 404; a dealer that is a draft or in the trash → 404; a base that clashes with an existing page's address → the setting is refused with "That address is already used by <page>"; pages on and the base changed → old addresses answer 404.
+- [ ] Given pages on and a published dealer with private email and notes, then the page's HTML contains neither, and the key's value appears nowhere.
+- [ ] Given pages off, then `/dealers/<slug>/` answers 404 and no rewrite rule of ours exists.
+- [ ] Given a draft dealer and pages on, then a logged-out request answers 404.
+- [ ] Given pages on, then a locator result has "View page" to the dealer's address.
+- [ ] Given the page's template is overridden in the theme (F16), then the override is rendered with the same data.
+- [ ] Given a dealer page, then the request log shows no request to any host but the site's, and the page makes at most 3 queries of ours.
+
+**F15 The search box.** Code: `Front\SearchBox` (the block `performant/dealer-search`, server-rendered, and the shortcode `[performant_dealer_search]`; it works as a block widget). Attributes: `page` (the id of the page that holds the locator; required), `label` (default "Find a dealer"), `button` (default "Search"). It prints one form: a text field and a button, whose action is that page's address. With JavaScript, the small script `assets/search-box.js` (1 KB or less gzipped) sends the visitor to `<page address>#perfdealer_q=<query>`; the fragment never goes to any server, so the site's logs never see what was typed. The locator's script, on load, reads `perfdealer_q` from the fragment (or from the query string, which a no-JavaScript form sends) once, fills the field, fetches the data and runs the search as if the visitor had pressed Search; the query is not stored and not sent anywhere except by F5's rules, which treat this as one pressed search. With JavaScript off, the form is a plain GET to the page and the page shows the server-printed list (F4).
+- States: `page` empty or not a published page → nothing is printed for visitors, and in the block editor "Choose the page that has the locator"; the page has no locator → the form still goes there (the owner's choice); an empty query → the page opens with the form only.
+- [ ] Given the box with a page chosen and "m5v" typed, when it is submitted, then the browser is on that page, the field holds "m5v", the results match the same search typed on that page, and the request log has no request carrying "m5v".
+- [ ] Given no `page`, then nothing is printed for a logged-out visitor.
+- [ ] Given a page without the box, then no markup, style or script of it is on the page, and +0 queries.
+- [ ] Given the box and the locator on one page, then both work independently.
+
+**F16 Template overrides and hooks.** Code: `Front\Templates`; the default files in `templates/` (`result.php`, `dealer-page.php`). A theme or child theme may put `performant-dealer-locator/result.php` or `performant-dealer-locator/dealer-page.php` in its folder; the child theme wins, then the parent, then ours. `result.php` is the markup of one result; the server prints it once inside a `<template>` element for the script, and once per dealer in the no-JavaScript list. `locator.js` fills an element that has `data-perfdealer="<key>"` with that field's text (never as HTML), sets the link of an element with `data-perfdealer-link="phone|email|website|directions|page"`, and hides an element with `data-perfdealer-if="<key>"` when that field is empty; an element it doesn't know is left alone, and an override that leaves one out simply omits it. A template receives only the dealer's public entry and the labels: `$dealer` and `$labels`, never the post, so an override can't print a private field. Our default `result.php` reproduces F4's result exactly. A template is trusted code in the theme, like any theme file; a file we can't find or that fails to run is skipped and ours is used, with a line in the event log. The status header and Copy diagnostics list the template files found, by name.
+
+*v0.2 hooks* (public API, STANDARDS N7; each is added with the feature that needs it): filters `perfdealer_template_path( string $path, string $name )` (F16), `perfdealer_marker_colors( array $colors )` (F13), `perfdealer_cluster_radius( int $pixels )` (F13), `perfdealer_pages_base( string $base )` (F14), `perfdealer_custom_field_types( array $types )` (F11: may only remove `link`; a new type must come with its own sanitiser); action `perfdealer_settings_imported( array $changed )` (F17).
+- States: no override → ours; an override file with a PHP error → ours, and the line in the log; the theme changes → the next page load uses the new theme's files.
+- [ ] Given no override, then the locator's results, the no-JavaScript list and every v0.1 test are unchanged.
+- [ ] Given a child theme's `result.php` that omits the phone element, then no phone is shown, and no error.
+- [ ] Given an override that prints `$dealer`, then it holds no private email, notes or key.
+- [ ] Given an override with a syntax error, then the default renders and the log has a line.
+- [ ] Given `data-perfdealer="name"` with a name that contains `<script>`, then it is shown as text.
+
+**F17 Settings import and export.** Code: `SettingsTransfer`, the Display tab (two buttons at its foot), `Rest`. "Export settings" downloads `performant-dealer-locator-settings.json`: `{ "plugin", "format": 1, "settings": { … }, "fields": [ … ] }`, the Display settings of F8 and the new v0.2 ones, and the custom field definitions (F11). It leaves out the geocoder address (it may hold a key), "Keep data", category colours and every dealer. "Import settings" reads a `.json` of 100 KB or less in the browser and sends its text to `POST /settings/import` without `apply`, which checks every value with the same rules as `POST /settings`, and shows what would change ("9 settings change, 1 is ignored: <reason>"); "Apply" sends it again with `apply`. Nothing is stored from the file. A value that breaks its rule, or a key we don't know, is ignored and listed; a file with a different `plugin` or a `format` we don't know is refused. Importing never touches dealers. After applying, `perfdealer_settings_imported` runs.
+- States: no file → nothing; not JSON → "That isn't a settings file."; subscriber → 403.
+- [ ] Given settings exported and imported on a fresh site, then the Display tab matches except the geocoder address.
+- [ ] Given a file with `tile_url` set to `http://example.com/`, then that value is ignored with the reason and the others apply.
+- [ ] Given a file of 200 KB or another plugin's file, then it is refused with the reason and nothing changes.
+- [ ] Given the preview without `apply`, then nothing changes.
+- [ ] Given the exported file, then it holds no geocoder address, no dealer and no private field.
+
 ## 9. Design
 
 - **Components** (22, one job each; CORE excluded): `DealerType` (post type, taxonomy, meta registration and sanitising), `Countries` (the country list), `Admin\DealerEditor` (the meta box and list-table columns, with its private helper `Admin\DealerEditorLocation` for the rows and columns; `assets/dealer-editor.js`, the "Find on map" and "Place on map" buttons), `Dataset` (build, store, serve the public data), `Import\Parser` (CSV to rows), `Import\Mapper` (headers to fields, validation), `Import\Runner` (starts a dry run or import, the report), `Import\RowWriter` (matching, diff, writing), `Export`, `Geocoder` (the outside call and its pacing), `GeoCache` (the table), `Front\Locator` (server markup and the no-JavaScript list), `Front\Embed` (the block and the shortcode), `assets/locator.js` (data fetch, search rules, list), `assets/map.js` (map, markers, picker), `Jobs` (the job definitions on CORE C5: `DatasetJob`, `ImportJob`, `ExportJob`, `LookupJob`, and the daily `CleanupJob`), `Admin\Screen` (the three tabs), `Admin\ImportTab` (the Import and export tab's markup and starting data), `Rest` (the routes), `Status` (header, Site Health, diagnostics content), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
@@ -379,6 +527,42 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | `src/Cli.php` | F8 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
+
+**v0.2 design additions** (v0.1's text above is unchanged).
+
+- **New components** (11, one job each): `Hours` (hours rules and the text form), `Admin\HoursEditor` (the editor's hours rows), `CustomFields` (definitions, values), `Admin\FieldsTab` (the Fields tab), `Admin\CategoryMarker` (colour and image on the category screen), `Front\DealerPage` (a dealer's own page), `Front\SearchBox` (the search box block and shortcode), `Front\Templates` (finds and renders the overridable templates), `SettingsTransfer` (settings export and import), `assets/hours.js` (the badge and the table), `assets/cluster.js` (clusters), with the small `assets/search-box.js`. `Dataset` gains one function that makes one dealer's public entry, used by the build and by `Front\DealerPage`, so there is one whitelist. Each stays under the file limits of AGENTS.md.
+- **New stored data:**
+
+| Setting / stored data | Where stored | Default | Removed on uninstall? |
+| --- | --- | --- | --- |
+| Fax, description, image id, hours, time zone, temporarily closed, custom values | post meta of F9, F10, F11 | empty | yes with the dealers unless "Keep data" |
+| Custom field definitions | option `perfdealer_fields` (autoload off) | empty | yes |
+| v0.2 settings: `category_match`, `clusters`, `dealer_pages`, `pages_base` (50 characters), `locator_page` | in the option `perfdealer_settings` | `any`, on, off, `dealers`, none | yes |
+| A category's colour and image | term meta `perfdealer_color`, `perfdealer_icon` | none | yes unless "Keep data" (with the terms); the images in the Media Library are never deleted |
+
+  Nothing here needs a table change or a data migration: the upgrade to v0.2 sets `perfdealer_db_version` and adds defaults (§14). The v0.2 public data adds keys to each dealer entry (`fax`, `description`, `image`, `image_alt`, `hours_week`, `hours_special`, `tz`, `closed`, `custom`), to the data (`custom_fields`) and to each category (`color`, `text`, `icon`); every one is on the public list, and `perfdealer_public_fields` still intersects with it. The new keys make the public data larger: the 5,000-dealer budget in §10 is re-measured with all of them filled.
+- **v0.2 REST routes** (admin, `manage_options` and the REST nonce, C4's error shape):
+
+| Method and path | Does | Refuses with |
+| --- | --- | --- |
+| `POST /fields` | saves the custom field definitions (F11) | 400 with the field; 403 |
+| `GET /settings/export` | the settings file (F17) | 403 |
+| `POST /settings/import` (`json`, `apply`) | checks, or applies, a settings file | 400 with the reason; 403 |
+
+  `POST /settings` also takes the v0.2 settings. The public routes are unchanged: no new public route.
+- **Admin UI.** A fourth tab, "Fields" (F11); no new menu, notice or widget (STANDARDS N2). The category fields are on WordPress's own category edit screen.
+- **Component → flows map (v0.2).**
+
+| Component (path) | Flows (§8) | Roles |
+| --- | --- | --- |
+| `src/Hours.php`, `src/Admin/HoursEditor.php`, `assets/hours.js` | F10 | administrator, logged-out visitor (the badge) |
+| `src/CustomFields.php`, `src/Admin/FieldsTab.php` | F11 | administrator, subscriber (refused) |
+| `src/Admin/CategoryMarker.php`, `assets/cluster.js` | F13 | administrator, logged-out visitor (the map) |
+| `src/Front/DealerPage.php` | F14 | logged-out visitor |
+| `src/Front/SearchBox.php`, `assets/search-box.js` | F15 | logged-out visitor |
+| `src/Front/Templates.php`, `templates/*.php` | F16, F14 | logged-out visitor |
+| `src/SettingsTransfer.php` | F17 | administrator, subscriber (refused) |
+
 ## 10. Performance budget
 
 | Context | Budget | How measured |
@@ -394,6 +578,20 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | Bulk lookup | one call every 1.5 seconds, 100 per run at most | job runner test with the lab |
 | Our screen | 10 queries of ours or fewer; under 300 ms (nightly) | large product fixture |
 | Autoloaded options | the two autoloaded values together under 1,500 bytes with every field at its maximum length | autoload test (STANDARDS §4.3) |
+
+
+**v0.2 budgets** (they apply once the feature is on; v0.1's rows above still hold wherever a v0.2 feature is off or unused).
+
+| Context | Budget | How measured |
+| --- | --- | --- |
+| A page with the locator, before any interaction, with v0.2 | the v0.1 row still holds for queries and requests; `locator.js` 14 KB or less gzipped (v0.1's 12 KB plus the template and any-or-all code); `locator.css` 5 KB or less; `hours.js` 3 KB or less, loaded only when a dealer has structured hours and never before the data is fetched; the one added request is the dealer data when the page was opened from the search box with a query | a test on that page; the build's size check |
+| A page with the search box and no locator | +0 queries of ours (it reads the saved page address only) and `search-box.js` 1 KB or less gzipped, no data request | a test on that page |
+| A dealer's own page | 3 queries of ours or fewer; no request to another host; no map | a test on a dealer page |
+| Showing the map with clusters | `cluster.js` 3 KB or less gzipped, loaded only when more than 50 markers are drawn; drawing 500 markers and clusters under 100 ms on the CI runner (nightly) | the build's size check; Playwright timing |
+| `GET /dealers` at 5,000 dealers with every v0.2 field filled | the v0.1 limits (2 queries, under 100 ms); the body's size is recorded and compared at each release | large product fixture |
+| Autoloaded options | the autoloaded values together under 1,700 bytes with every v0.2 setting at its maximum length (`perfdealer_fields` is not autoloaded) | autoload test |
+| Saving a dealer with the v0.2 fields | the v0.1 row (6 queries of ours or fewer) | the same test |
+| The Fields tab and the category screen | 10 queries of ours or fewer | a test on each |
 
 ## 11. Compatibility
 
@@ -429,6 +627,26 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 
 Edge cases to test, each with its expected result: a dealer at latitude 0, longitude 0 (located, shown); a query of one character (rules 2 and 5 don't apply; "No dealer found" unless it equals a region or country code); a postcode with lower case and a hyphen (matches as if upper case without it); two dealers at the same point (both listed, markers overlap, both reachable from the list); results spanning the 180° meridian (distances are still great-circle; the origin's mean is not corrected, a known limit); a CSV with 5,001 rows on an empty site (5,000 imported, 1 skipped with the cap reason); a CSV with only a header (0 rows, no error); a dealer name with quotes, commas and an emoji (round-trips through export and import); a category renamed (the public data rebuilds); the job runner on Action Scheduler and on plain WP-Cron.
 
+
+**v0.2 tests.** The dealer-locator lab gains: a test clock for the browser (Playwright's clock) for F10, a fixture of 120 located dealers with 4 categories (two styled) for F13, and a theme fixture with a child theme holding overrides for F16. Live services are still never called.
+
+| Flow # | Test (type, file) | Passes when |
+| --- | --- | --- |
+| F9 | PHPUnit `DealerTypeTest`, `DatasetTest`, `Import/MapperTest`; Playwright `import.spec` | every F9 criterion; the public list stays the whitelist |
+| F10 | PHPUnit `HoursTest` (rules, text form, overnight, overlap); Jest `hours.test.js` (the state table, day-saving change); Playwright `hours.spec` | every F10 criterion and each line of its state table |
+| F11 | PHPUnit `CustomFieldsTest`, `RestTest`; Playwright `fields.spec` | every F11 criterion; the 403 for a subscriber |
+| F12 | Jest `locator.test.js`; Playwright `locator.spec` | every F12 criterion; v0.1 tests unchanged |
+| F13 | Jest `cluster.test.js` (the grouping as a pure function); Playwright `map.spec`, `markers.spec`, `a11y.spec` | every F13 criterion; axe-core clean with clusters |
+| F14 | PHPUnit `DealerPageTest`; Playwright `dealer-page.spec`, `private-fields.spec` | every F14 criterion; no private field in any dealer page, for every dealer in the fixture |
+| F15 | Playwright `search-box.spec`, `embed.spec` | every F15 criterion; the request log shows no query in any request |
+| F16 | PHPUnit `TemplatesTest`; Playwright `templates.spec` | every F16 criterion |
+| F17 | PHPUnit `SettingsTransferTest`, `RestTest` | every F17 criterion |
+| Must never 1, 2, 6 | `privacy.spec` extended | no request to another host from any v0.2 page or feature, before or after "Show map" (images and icons come from the site) |
+| Must never 3 | `private-fields.spec` extended | the data, the pages, the templates' input and the settings file hold only whitelisted fields |
+| §14 | upgrade and uninstall suites | upgrading from v0.1 changes no dealer and no setting; the leftover scan is empty after uninstall |
+
+Edge cases to test: a dealer open 24 hours (`00:00` to `24:00`); a special date in the past (ignored by the badge, kept in the data for 7 days, kept in the dealer); a time zone the browser doesn't know; a dealer with an image whose file is missing on disk; a custom field label in a non-Latin script (the key falls back to `field_<n>`); a `pages_base` of a reserved address (`wp-admin`, `feed`); a category with colour and no dealers; two dealers at one point inside a cluster (the count is 2, both reachable from the list); a settings file with a duplicate key; the v0.1 export imported into v0.2 and back (unchanged).
+
 ## 13. Privacy, security and outside connections
 
 - **Requests made by the site itself**, each started by the owner (STANDARDS N4), listed in the readme's "External services" section. All go to the geocoder's address (default `nominatim.openstreetmap.org`, OpenStreetMap's geocoder):
@@ -440,6 +658,8 @@ Edge cases to test, each with its expected result: a dealer at latitude 0, longi
 - **Personal data stored:** dealer records are business contact details the owner entered; private email and notes may name people. They are not tied to WordPress users, so no exporter or eraser is registered; deleting a dealer deletes all of it. The geocode cache holds place names visitors typed, with no IP address, user or time finer than the row's date; it is dropped after 90 days. `Lifecycle` registers privacy-policy text (CORE C13) naming the tile provider and the geocoder.
 - **Security beyond STANDARDS §3:** the two public routes are read-only; `GET /geocode` can only call the configured geocoder with a length-checked query, and is rate-limited (F5). The geocoder and tile addresses are settings only an administrator can change. Each must be `https`, or any address on the site's own host (which is what the lab uses). The geocoder address may hold a key, so it is masked in diagnostics. CSV cells are treated as text: no formula is evaluated, and exported cells are guarded as F3 says. Uploaded files are checked by content, not name, stored under random names with `index.php` and deny rules, and deleted after 24 hours.
 
+- **v0.2:** no new outside request and no new place where visitor data is stored (the F15 query travels in the page address's fragment, which a browser never sends, and is not stored; the Open now state is worked out on the visitor's device from its own clock). Images, icons and Leaflet files come from the site itself. Dealer pages (F14) are public pages of dealer data the owner already chose to make public; they carry no private field because they are built from the public entry. Custom fields are public only. The settings file leaves out the geocoder address. No exporter or eraser is added: no personal data tied to a person is stored. The suggested privacy-policy text is unchanged except for one line: with pages on, dealer pages are public and are listed in the site's sitemap.
+
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Activate:** creates and verifies the cache table, sets `perfdealer_db_version`, registers the post type. Makes no request and shows no notice. When dealers exist and the public data is empty (a reinstall after "Keep data"), it starts `DatasetJob`.
@@ -448,9 +668,17 @@ Edge cases to test, each with its expected result: a dealer at latitude 0, longi
 - **Uninstall:** deletes the dealers (posts and meta), the categories, every option, the cache table, the uploads folder and the scheduled jobs. With "Keep data" ticked, the dealers, categories and event log stay.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
 
+- **v0.2 upgrade:** one migration keyed on `perfdealer_db_version`: adds the v0.2 settings' defaults; changes no dealer, no table and no existing setting. A site that never uses the new features behaves as v0.1 (the upgrade suite proves it).
+- **v0.2 deactivate:** also flushes the rewrite rules, so the dealer pages' addresses stop answering; the search box block and shortcode print nothing, like the locator.
+- **v0.2 uninstall:** the same list, with the new options, term meta and post meta included; Media Library images chosen for dealers or categories are left alone.
+
 ## 15. Open questions
 
 1. **Leaflet's version and gzipped size.** *Answered 2026-12-24 (#43, approved by Mike): 1.9.4, the current stable release; sizes in §10.*
+
+2. **WPML and Polylang (v0.2 leaves it later).** This file states nothing about how either plugin works, and facts about other plugins come only from what SPEC.md says. Needed before it can be written: what each offers for translating a custom post type's content, taxonomy terms and registered strings, and what our public data, dealer pages (F14) and labels must do for each. Who answers: someone with both installed, or their documentation read and cited in §16.
+3. **Tuning of the cluster rule (F13).** 50 markers and 60 pixels are judgement, not measured. Check with the 120-dealer and 5,000-dealer fixtures after Milestone 9, and change them in the pull request that has the numbers.
+4. **The search box on a page without the locator (F15).** It still sends the visitor there; whether to warn the owner in the block editor is left to the first user feedback.
 
 ## 16. Sources
 
