@@ -9,6 +9,7 @@ namespace Performant\DealerLocator\Import;
 
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\CustomFields;
+use Performant\DealerLocator\Hours;
 use WP_Error;
 
 /**
@@ -31,6 +32,16 @@ final class Mapper {
 		'email',
 		'website',
 		'hours',
+		'timezone',
+		'temporarily_closed',
+		'hours_mon',
+		'hours_tue',
+		'hours_wed',
+		'hours_thu',
+		'hours_fri',
+		'hours_sat',
+		'hours_sun',
+		'hours_special',
 		'categories',
 		'show_phone',
 		'show_email',
@@ -259,6 +270,7 @@ final class Mapper {
 			case 'show_phone':
 			case 'show_email':
 			case 'show_fax':
+			case 'temporarily_closed':
 				$flag = array(
 					'1'   => 1,
 					'yes' => 1,
@@ -280,6 +292,9 @@ final class Mapper {
 		if ( 0 === strpos( $field, 'custom_' ) ) {
 			return self::clean_custom( $field, $value, $warnings );
 		}
+		if ( 'timezone' === $field || 0 === strpos( $field, 'hours_' ) ) {
+			return self::clean_hours( $field, $value, $warnings );
+		}
 		$limit = self::LIMITS[ $field ] ?? 0;
 		if ( $limit && mb_strlen( $value ) > $limit ) {
 			$value = mb_substr( $value, 0, $limit );
@@ -287,6 +302,30 @@ final class Mapper {
 			$warnings[] = sprintf( __( '%1$s was cut to %2$d characters.', 'performant-dealer-locator' ), $field, $limit );
 		}
 		return $value;
+	}
+
+	/**
+	 * Clean an F10 cell with the Hours rules; a broken one is skipped with a warning naming the column.
+	 *
+	 * @param string   $field    timezone, hours_<day> or hours_special.
+	 * @param string   $value    Trimmed value.
+	 * @param string[] $warnings Warnings, added to.
+	 * @return mixed Time zone text, a day's intervals or the special dates.
+	 */
+	private static function clean_hours( string $field, string $value, array &$warnings ) {
+		if ( 'timezone' === $field ) {
+			$clean = Hours::validate_tz( $value );
+		} elseif ( 'hours_special' === $field ) {
+			$clean = Hours::special_from_text( $value );
+		} else {
+			$clean = Hours::day_from_text( $value );
+		}
+		if ( is_wp_error( $clean ) ) {
+			/* translators: 1: column name, 2: what is wrong */
+			$warnings[] = sprintf( __( '%1$s: %2$s, so it was skipped.', 'performant-dealer-locator' ), $field, $clean->get_error_message() );
+			return null;
+		}
+		return $clean;
 	}
 
 	/**

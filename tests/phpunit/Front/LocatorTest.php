@@ -308,4 +308,19 @@ class LocatorTest extends WP_UnitTestCase {
 		$html = $this->render();
 		$this->assertMatchesRegularExpression( '#Open late</span><br><span class="perfdealer-custom">Brands: Acme, Bolt</span><br><a class="perfdealer-custom" href="https://example.com/c">Catalogue</a>#', $html );
 	}
+
+	public function test_noscript_list_prints_the_weekly_table_and_no_badge(): void {
+		$week  = array( 'mon' => array( array( '09:00', '12:00' ), array( '13:00', '17:00' ) ), 'sat' => array( array( '00:00', '24:00' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$hours = $this->dealer( 'Hours', array( 'hours_week' => $week, 'tz' => 'America/Toronto', 'hours' => 'Call ahead' ) );
+		$text  = $this->dealer( 'Text', array( 'hours' => "Mon-Fri 9-5\nSat 10-2" ) );
+		Dataset::store( array( $hours, $text ) );
+		$html  = $this->render();
+		$items = explode( '<li>', (string) strstr( $html, '<noscript>' ) );
+		$this->assertStringContainsString( '<details class="perfdealer-hours"><summary>Opening hours</summary><table><tbody><tr><th scope="row">Mon</th><td>09:00–12:00, 13:00–17:00</td></tr><tr><th scope="row">Tue</th><td>Closed</td></tr>', $items[1] );
+		$this->assertStringContainsString( '<th scope="row">Sat</th><td>Open 24 hours</td></tr><tr><th scope="row">Sun</th><td>Closed</td></tr></tbody></table></details><br>Call ahead', $items[1] );
+		$this->assertStringNotContainsString( 'perfdealer-hours-state', $html );
+		$this->assertStringNotContainsString( 'Open now', $items[1] );
+		$this->assertSame( '<strong>Text</strong><br>Mon-Fri 9-5<br />' . "\n" . 'Sat 10-2</li></ul></noscript></div>', $items[2] );
+		$this->assertStringContainsString( 'assets\\/hours.js', $html );
+	}
 }

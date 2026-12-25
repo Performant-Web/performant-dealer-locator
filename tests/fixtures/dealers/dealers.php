@@ -3,7 +3,7 @@
  * The product fixture (SPEC §12), test-only: `wp eval-file tests/fixtures/dealers/dealers.php small|large|remove`.
  * tests/ never ships (.distignore).
  *
- * `small` creates 12 published dealers in Canada and the United States (lab-01 has a phone, fax, description and a
+ * `hours` gives lab-02 weekly hours (F10). `small` creates 12 published dealers in Canada and the United States (lab-01 has a phone, fax, description and a
  * Media Library image, F9); `large` creates 5,000; `remove`
  * force-deletes every dealer with a `lab-` key and the two fixture categories. The 12 rows are the table
  * below, so a spec can read the same facts.
@@ -240,5 +240,13 @@ if ( 'remove' === $dllab_mode ) {
 } elseif ( 'small' === $dllab_mode ) {
 	foreach ( dllab_dealer_rows() as $dllab_row ) {
 		dllab_create_dealer( $dllab_row );
+	}
+} elseif ( 'hours' === $dllab_mode ) {
+	// F10: the one fixture dealer with structured hours, lab-02, open 09:00 to 17:00 Monday to Friday in Toronto.
+	$dllab_ids = get_posts( array( 'post_type' => 'perfdealer', 'post_status' => 'any', 'fields' => 'ids', 'meta_key' => '_perfdealer_key', 'meta_value' => 'lab-02' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery, WordPress.Arrays.ArrayDeclarationSpacing -- test-only lookup.
+	$dllab_day = array( array( '09:00', '17:00' ) );
+	foreach ( $dllab_ids as $dllab_id ) {
+		update_post_meta( $dllab_id, '_perfdealer_tz', 'America/Toronto' );
+		update_post_meta( $dllab_id, '_perfdealer_hours_week', array_fill_keys( array( 'mon', 'tue', 'wed', 'thu', 'fri' ), $dllab_day ) );
 	}
 }

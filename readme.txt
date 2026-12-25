@@ -37,6 +37,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: opening hours for visitors: an "Open now" / "Closed now, opens …" / "Temporarily closed" badge worked out in the visitor's browser (no request anywhere; `hours.js` loads only when a dealer has weekly hours), an "Opening hours" table in each result with special dates for the next 30 days, and the weekly table in the list for visitors without JavaScript. CSV import and export carry `timezone`, `temporarily_closed`, `hours_mon` to `hours_sun` and `hours_special`.
 * New: custom field values: a "More details" section in the dealer editor, a `custom_<key>` CSV column per field (import and export), and "Label: value" in each result after the description. Link fields show the label as a link.
 * New: CSV import and export carry `fax`, `show_fax` and `description`; the image is never in the CSV. The result, the map popup and the list for visitors without JavaScript show the image at the top, then "Fax: …" and the description after the phone.
 * New: the map: "Show map" loads Leaflet from this site and draws tiles from the tile address with a numbered marker for each located result, popups with Directions, and a "Show on map" button on each located entry. Nothing loads before the visitor asks, unless "Show the map with the page" is on.

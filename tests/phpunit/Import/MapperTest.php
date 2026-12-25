@@ -145,4 +145,46 @@ class MapperTest extends WP_UnitTestCase {
 		$this->assertNull( $row['fields']['custom_brands'] );
 		$this->assertSame( 'https://example.com', $row['fields']['custom_catalogue'] );
 	}
+
+	public function test_hours_columns_parse_warn_and_clear(): void {
+		$ok = $this->row( array( 'name' => 'A', 'hours_mon' => '09:00-12:00,13:00-17:00', 'hours_sun' => 'closed', 'timezone' => 'America/Toronto', 'temporarily_closed' => 'yes' ) );
+		$this->assertSame( array( array( '09:00', '12:00' ), array( '13:00', '17:00' ) ), $ok['fields']['hours_mon'] );
+		$this->assertSame( array(), $ok['fields']['hours_sun'] );
+		$this->assertSame( 'America/Toronto', $ok['fields']['timezone'] );
+		$this->assertSame( 1, $ok['fields']['temporarily_closed'] );
+		$this->assertSame( array(), $ok['warnings'] );
+
+		$bad = $this->row( array( 'name' => 'A', 'hours_tue' => '9-5', 'timezone' => 'Mars/Base' ) );
+		$this->assertArrayNotHasKey( 'hours_tue', $bad['fields'] );
+		$this->assertArrayNotHasKey( 'timezone', $bad['fields'] );
+		$this->assertCount( 2, $bad['warnings'] );
+		$this->assertStringStartsWith( 'hours_tue: ', $bad['warnings'][0] );
+		$this->assertStringStartsWith( 'timezone: ', $bad['warnings'][1] );
+
+		$special = $this->row( array( 'name' => 'A', 'hours_special' => '2026-12-25=closed|2026-12-24=09:00-12:00' ) );
+		$this->assertSame(
+			array( array( 'date' => '2026-12-24', 'intervals' => array( array( '09:00', '12:00' ) ) ), array( 'date' => '2026-12-25', 'closed' => true ) ),
+			$special['fields']['hours_special']
+		);
+		$this->assertSame( 'hours_special', Mapper::detect( array( 'Hours special' ) )[0] );
+	}
+
+	public function test_dash_in_one_day_clears_that_day_only(): void {
+		$week = array( 'mon' => array( array( '09:00', '17:00' ) ), 'wed' => array( array( '09:00', '17:00' ) ) );
+		$id   = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => 'A' ) );
+		update_post_meta( $id, '_perfdealer_hours_week', $week );
+		$row = $this->row( array( 'name' => 'A', 'hours_wed' => '-' ) );
+		$this->assertNull( $row['fields']['hours_wed'] );
+		$writer  = new \Performant\DealerLocator\Import\RowWriter();
+		$values  = $writer->values( $row['fields'], $id );
+		$changes = $writer->changes( $id, $values['values'] );
+		$writer->write( $id, $changes );
+		$stored = json_decode( (string) get_post_meta( $id, '_perfdealer_hours_week', true ), true );
+		$this->assertSame( array( array( '09:00', '17:00' ) ), $stored['mon'] );
+		$this->assertSame( array(), $stored['wed'] );
+
+		$tue = $this->row( array( 'name' => 'A', 'hours_tue' => '10:00-12:00,11:00-13:00' ) );
+		$this->assertCount( 1, $tue['warnings'] );
+		$this->assertArrayNotHasKey( 'hours_week', $writer->values( $tue['fields'], $id )['values'] );
+	}
 }

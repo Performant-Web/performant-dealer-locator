@@ -11,6 +11,7 @@ use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\CustomFields;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Hours;
 use Performant\DealerLocator\Export;
 use Performant\DealerLocator\Import\Mapper;
 
@@ -191,9 +192,14 @@ final class ExportJob {
 		$terms = is_array( $terms ) ? array_map( static fn( $t ) => html_entity_decode( (string) $t, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $terms ) : array();
 		sort( $terms );
 		$cells = array();
+		$week  = Hours::decode( $meta( 'hours_week' ) );
 		foreach ( self::columns() as $field ) {
 			if ( 0 === strpos( $field, 'custom_' ) ) {
 				$cells[] = CustomFields::value( $id, substr( $field, 7 ) );
+				continue;
+			}
+			if ( 0 === strpos( $field, 'hours_' ) && in_array( substr( $field, 6 ), Hours::DAYS, true ) ) {
+				$cells[] = array() === $week ? '' : Hours::day_to_text( (array) ( $week[ substr( $field, 6 ) ] ?? array() ) );
 				continue;
 			}
 			switch ( $field ) {
@@ -212,7 +218,14 @@ final class ExportJob {
 				case 'show_phone':
 				case 'show_email':
 				case 'show_fax':
-					$cells[] = (int) get_post_meta( $id, '_perfdealer_' . $field, true ) ? '1' : '0';
+				case 'temporarily_closed':
+					$cells[] = (int) get_post_meta( $id, '_perfdealer_' . ( 'temporarily_closed' === $field ? 'closed' : $field ), true ) ? '1' : '0';
+					break;
+				case 'timezone':
+					$cells[] = $meta( 'tz' );
+					break;
+				case 'hours_special':
+					$cells[] = Hours::special_to_text( Hours::decode( $meta( 'hours_special' ) ) );
 					break;
 				default:
 					$cells[] = $meta( $field );

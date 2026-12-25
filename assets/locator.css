@@ -93,3 +93,24 @@
 .perfdealer-locator .perfdealer-description {
 	white-space: pre-line;
 }
+
+.perfdealer-locator .perfdealer-hours-state {
+	font-weight: 600;
+}
+
+.perfdealer-locator .perfdealer-hours table {
+	border-collapse: collapse;
+	margin: 0.25em 0;
+}
+
+.perfdealer-locator .perfdealer-hours th,
+.perfdealer-locator .perfdealer-hours td {
+	padding: 0 1em 0 0;
+	text-align: start;
+	font-weight: normal;
+}
+
+.perfdealer-locator .perfdealer-hours .perfdealer-today th,
+.perfdealer-locator .perfdealer-hours .perfdealer-today td {
+	font-weight: 700;
+}
