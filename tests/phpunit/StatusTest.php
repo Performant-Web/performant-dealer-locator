@@ -331,4 +331,13 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'performant-dealer-locator', $info );
 		$this->assertArrayHasKey( 'geocoder_url', $info['performant-dealer-locator']['fields'] );
 	}
+
+	public function test_diagnostics_list_the_template_overrides(): void {
+		$this->assertStringContainsString( 'Template overrides: none', Status::diagnostics_text() );
+		register_theme_directory( dirname( __DIR__ ) . '/fixtures/themes' );
+		wp_clean_themes_cache();
+		switch_theme( 'perfdealer-child' );
+		$this->assertStringContainsString( 'Template overrides: result.php (child theme)', Status::diagnostics_text() );
+		$this->assertStringContainsString( 'Templates from your theme: result.php', Status::render() );
+	}
 }
