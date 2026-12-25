@@ -73,11 +73,12 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertSame( $page, Settings::get( 'locator_page' ) );
 	}
 
-	public function test_saving_dealer_pages_sets_the_flush_state(): void {
+	public function test_saving_dealer_pages_schedules_one_flush(): void {
+		update_option( 'rewrite_rules', array( 'x' => 'y' ) );
 		$this->assertTrue( Settings::save( array( 'dealer_pages' => false ) ) );
-		$this->assertNull( \Performant\DealerLocator\Dataset::state( 'flush_rules' ) );
+		$this->assertSame( array( 'x' => 'y' ), get_option( 'rewrite_rules' ) );
 		$this->assertTrue( Settings::save( array( 'dealer_pages' => true ) ) );
-		$this->assertSame( 1, \Performant\DealerLocator\Dataset::state( 'flush_rules' ) );
+		$this->assertSame( '', get_option( 'rewrite_rules' ), 'Emptied: WordPress rebuilds them on the next request.' );
 	}
 
 	public function test_defaults(): void {

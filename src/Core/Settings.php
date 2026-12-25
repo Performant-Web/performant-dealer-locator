@@ -120,7 +120,7 @@ final class Settings {
 		$new_pages = array( self::get( 'dealer_pages' ), self::get( 'pages_base' ) );
 		if ( $new_pages !== $old_pages ) {
 			// The rewrite rules change: flushed once on the next request (F14).
-			Dataset::set_state( 'flush_rules', 1 );
+			\Performant\DealerLocator\Front\DealerPage::schedule_flush();
 		}
 		return true;
 	}

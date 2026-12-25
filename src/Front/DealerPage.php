@@ -27,7 +27,6 @@ final class DealerPage {
 	 * Hooks: the one pending flush, and the page's content.
 	 */
 	public static function init(): void {
-		add_action( 'init', array( self::class, 'maybe_flush' ), 99 );
 		add_filter( 'the_content', array( self::class, 'content' ), 9 );
 	}
 
@@ -35,7 +34,9 @@ final class DealerPage {
 	 * Whether the owner turned dealer pages on.
 	 */
 	public static function enabled(): bool {
-		return (bool) Settings::get( 'dealer_pages' );
+		// The settings are autoloaded once saved; a site that never saved them costs no query here.
+		$all = wp_load_alloptions();
+		return isset( $all[ Settings::OPTION ] ) && (bool) Settings::get( 'dealer_pages' );
 	}
 
 	/**
@@ -123,14 +124,11 @@ final class DealerPage {
 	}
 
 	/**
-	 * Flush the rewrite rules once after the pages settings changed.
+	 * One rewrite-rule flush on the next page load: WordPress rebuilds empty rules when it next routes a request,
+	 * after our post type is registered with the new settings. Costs no query on any other request.
 	 */
-	public static function maybe_flush(): void {
-		if ( ! Dataset::state( 'flush_rules' ) ) {
-			return;
-		}
-		Dataset::set_state( 'flush_rules', null );
-		flush_rewrite_rules( false );
+	public static function schedule_flush(): void {
+		update_option( 'rewrite_rules', '' );
 	}
 
 	/**

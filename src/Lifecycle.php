@@ -71,7 +71,7 @@ final class Lifecycle {
 		}
 		self::schedule_cleanup();
 		if ( Front\DealerPage::enabled() ) {
-			Dataset::set_state( 'flush_rules', 1 );
+			Front\DealerPage::schedule_flush();
 		}
 	}
 
