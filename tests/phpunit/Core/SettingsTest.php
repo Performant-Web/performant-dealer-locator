@@ -29,12 +29,20 @@ class SettingsTest extends WP_UnitTestCase {
 		delete_option( Lifecycle::STATE_OPTION );
 	}
 
+	public function test_category_match_is_refused_with_its_message(): void {
+		$result = Settings::save( array( 'category_match' => 'maybe' ) );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'Choose any or all.', $result->get_error_message() );
+		$this->assertSame( 'any', Settings::get( 'category_match' ) );
+	}
+
 	public function test_defaults(): void {
 		$this->assertSame(
 			array(
 				'unit'                 => 'km',
 				'radius'               => 50,
 				'results'              => 25,
+				'category_match'       => 'any',
 				'map_with_page'        => false,
 				'tile_url'             => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 				'tile_attribution'     => '© OpenStreetMap contributors',
@@ -61,6 +69,7 @@ class SettingsTest extends WP_UnitTestCase {
 			'results low'       => array( 'results', 9 ),
 			'results high'      => array( 'results', 101 ),
 			'results text'      => array( 'results', 'many' ),
+			'category maybe'    => array( 'category_match', 'maybe' ),
 			'map flag'          => array( 'map_with_page', 'maybe' ),
 			'tile no http'      => array( 'tile_url', 'http://tiles.example.com/{z}/{x}/{y}.png' ),
 			'tile no y'         => array( 'tile_url', 'https://tiles.example.com/{z}/{x}.png' ),

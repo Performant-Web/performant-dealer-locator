@@ -241,6 +241,14 @@ final class Screen {
 		self::row( __( 'Default radius', 'performant-dealer-locator' ), $html . '</select>', 'perfdealer-radius' );
 
 		self::row( __( 'Results shown', 'performant-dealer-locator' ), '<input type="number" id="perfdealer-results" name="results" min="10" max="100" value="' . (int) $v['results'] . '" class="small-text">', 'perfdealer-results' );
+		$html = '<fieldset>';
+		foreach ( array(
+			'any' => __( 'Any of them (a dealer in at least one)', 'performant-dealer-locator' ),
+			'all' => __( 'All of them (a dealer in every one)', 'performant-dealer-locator' ),
+		) as $code => $label ) {
+			$html .= '<label><input type="radio" name="category_match" value="' . esc_attr( $code ) . '"' . checked( $v['category_match'], $code, false ) . '> ' . esc_html( $label ) . '</label><br>';
+		}
+		self::row( __( 'Ticked categories', 'performant-dealer-locator' ), $html . '</fieldset>' );
 		self::row(
 			__( 'Show the map with the page', 'performant-dealer-locator' ),
 			'<label><input type="checkbox" id="perfdealer-map_with_page" name="map_with_page" value="1"' . checked( $v['map_with_page'], true, false ) . '> ' . esc_html__( 'Show the map with the page', 'performant-dealer-locator' ) . '</label><p class="description">' . esc_html__( 'Off: the map loads only when a visitor presses Show map, so nothing is sent to the map provider before then.', 'performant-dealer-locator' ) . '</p>'

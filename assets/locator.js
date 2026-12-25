@@ -64,14 +64,24 @@ function byName( lang ) {
 		String( a.name ).localeCompare( String( b.name ), lang || undefined );
 }
 
-// Narrow by categories: a dealer matches when it has any of them.
-function narrow( dealers, categories ) {
-	if ( ! categories || ! categories.length ) {
-		return dealers;
+// Narrow by categories. `limit` (the block's own) keeps dealers in any of them; then the
+// visitor's `ticked` keep dealers in any of them, or in every one when `matchAll`.
+function narrow( dealers, limit, ticked, matchAll ) {
+	let set = dealers;
+	if ( limit && limit.length ) {
+		set = set.filter( ( d ) =>
+			( d.categories || [] ).some( ( id ) => limit.includes( id ) )
+		);
 	}
-	return dealers.filter( ( d ) =>
-		( d.categories || [] ).some( ( id ) => categories.includes( id ) )
-	);
+	if ( ticked && ticked.length ) {
+		const has = ( d, id ) => ( d.categories || [] ).includes( id );
+		set = set.filter( ( d ) =>
+			matchAll
+				? ticked.every( ( id ) => has( d, id ) )
+				: ticked.some( ( id ) => has( d, id ) )
+		);
+	}
+	return set;
 }
 
 // Rules 1 to 5: the first that matches decides. Returns { dealers, origin }.
@@ -126,12 +136,26 @@ function search( {
 	countries,
 	query,
 	categories,
+	limit,
+	ticked,
+	match: categoryMatch,
 	radius,
 	unit,
 	origin,
 	lang,
 } ) {
-	const set = narrow( dealers || [], categories );
+	const chosen = ticked || categories || [];
+	const matchAll = 'all' === categoryMatch;
+	const set = narrow( dealers || [], limit, chosen, matchAll );
+	if ( ! set.length && matchAll && chosen.length >= 2 ) {
+		return {
+			items: [],
+			total: 0,
+			fallback: false,
+			found: false,
+			noneAll: true,
+		};
+	}
 	const sort = byName( lang );
 	let matched;
 	let from = origin || null;
@@ -561,7 +585,9 @@ function init( root ) {
 			dealers: data.dealers || [],
 			countries: data.countries,
 			query,
-			categories: categories.length ? categories : config.categories,
+			limit: config.categories,
+			ticked: categories,
+			match: config.categoryMatch,
 			radius: radiusValue(),
 			unit: config.unit,
 			origin,
@@ -588,6 +614,10 @@ function init( root ) {
 
 	function render( data, query, origin ) {
 		const result = find( data, query, origin );
+		if ( result.noneAll ) {
+			show( el( 'p', text( labels.none_all ) ) );
+			return;
+		}
 		if ( ! result.found ) {
 			show( el( 'p', text( labels.not_found, query ) ) );
 			return;

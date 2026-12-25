@@ -23,7 +23,7 @@ final class Lifecycle {
 	/**
 	 * Schema version of this release. Migration N below creates what version N needs.
 	 */
-	public const SCHEMA_VERSION = 2;
+	public const SCHEMA_VERSION = 3;
 
 	private const SITES_PER_BATCH = 100;
 
@@ -91,7 +91,8 @@ final class Lifecycle {
 		if ( $stored >= self::SCHEMA_VERSION ) {
 			return;
 		}
-		// Migration 1 creates the cache table, 2 adds the event log. ensure_table() creates whatever is missing.
+		// Migration 1 creates the cache table, 2 adds the event log, 3 (v0.2) changes no data: settings
+		// missing from perfdealer_settings already read as their defaults. ensure_table() creates whatever is missing.
 		for ( $version = $stored + 1; $version <= self::SCHEMA_VERSION; $version++ ) {
 			if ( ! self::ensure_table() ) {
 				return; // Tried again on the next visit; the stored version stays.

@@ -10,7 +10,8 @@
 	"attributes": {
 		"radius": { "type": "number" },
 		"categories": { "type": "array", "items": { "type": "number" }, "default": [] },
-		"showMap": { "type": "string" }
+		"showMap": { "type": "string" },
+		"categoryMatch": { "type": "string" }
 	},
 	"supports": { "html": false },
 	"editorScript": "file:./edit.js"

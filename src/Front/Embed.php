@@ -58,10 +58,10 @@ final class Embed {
 	}
 
 	/**
-	 * Valid attributes: radius, categories (term ids) and show_map, each falling back to the setting or no limit.
+	 * Valid attributes: radius, categories (term ids), show_map and category_match, each falling back to the setting or no limit.
 	 *
 	 * @param array<int|string,mixed> $atts Raw attributes (block or shortcode).
-	 * @return array{radius:int,categories:int[],show_map:string}
+	 * @return array{radius:int,categories:int[],show_map:string,category_match:string}
 	 */
 	public static function clean( array $atts ): array {
 		$radius = (int) ( $atts['radius'] ?? 0 );
@@ -72,10 +72,15 @@ final class Embed {
 		if ( ! in_array( $show, array( 'button', 'page' ), true ) ) {
 			$show = Settings::get( 'map_with_page' ) ? 'page' : 'button';
 		}
+		$match = (string) ( $atts['category_match'] ?? $atts['categoryMatch'] ?? '' );
+		if ( ! in_array( $match, array( 'any', 'all' ), true ) ) {
+			$match = (string) Settings::get( 'category_match' );
+		}
 		return array(
-			'radius'     => $radius,
-			'categories' => self::categories( $atts['categories'] ?? array() ),
-			'show_map'   => $show,
+			'radius'         => $radius,
+			'categories'     => self::categories( $atts['categories'] ?? array() ),
+			'show_map'       => $show,
+			'category_match' => $match,
 		);
 	}
 

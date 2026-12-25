@@ -54,6 +54,7 @@ final class Locator {
 			'none' => __( 'No dealers are listed yet.', 'performant-dealer-locator' ),
 			/* translators: 1: results shown, 2: results found. */
 			'showing' => __( 'Showing %1$d of %2$d', 'performant-dealer-locator' ),
+			'none_all' => __( 'No dealer is in all of the ticked categories.', 'performant-dealer-locator' ),
 			/* translators: %s: the radius with its unit, such as "50 km". */
 			'none_within' => __( 'No dealer within %s. The nearest are:', 'performant-dealer-locator' ),
 			'map' => __( 'Map of dealers', 'performant-dealer-locator' ),
@@ -87,7 +88,7 @@ final class Locator {
 	/**
 	 * The locator for clean attributes (see Embed::clean()).
 	 *
-	 * @param array<string,mixed> $atts radius, categories (ids), show_map.
+	 * @param array<string,mixed> $atts radius, categories (ids), show_map, category_match.
 	 */
 	public static function render( array $atts ): string {
 		$data    = json_decode( Dataset::get(), true );
@@ -111,6 +112,7 @@ final class Locator {
 			'unit'               => $unit,
 			'results'            => (int) Settings::get( 'results' ),
 			'categories'         => $limit,
+			'categoryMatch'      => 'all' === ( $atts['category_match'] ?? '' ) ? 'all' : 'any',
 			'showMap'            => (string) ( $atts['show_map'] ?? 'button' ),
 			'addressSearch'      => (bool) Settings::get( 'address_search' ),
 			'geocodeUrl'         => rest_url( 'performant-dealers/v1/geocode' ),

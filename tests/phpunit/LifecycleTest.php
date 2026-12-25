@@ -60,7 +60,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 
 		$this->assertTrue( $this->table_exists() );
-		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '3', get_option( 'perfdealer_db_version' ) );
 		$this->assertSame( 0, $requests );
 		$columns = $wpdb->get_col( 'SHOW COLUMNS FROM `' . Lifecycle::table_name() . '`' ); // phpcs:ignore WordPress.DB
 		$this->assertSame( array( 'id', 'query_hash', 'query', 'found', 'lat', 'lng', 'created' ), $columns );
@@ -77,8 +77,24 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 		Lifecycle::activate();
 		Lifecycle::maybe_upgrade();
-		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '3', get_option( 'perfdealer_db_version' ) );
 		$this->assertTrue( $this->table_exists() );
+	}
+
+	public function test_upgrade_from_2_changes_no_setting_and_no_dealer() {
+		Lifecycle::activate();
+		update_option( 'perfdealer_settings', array( 'radius' => 100 ) );
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer' ) );
+		update_post_meta( $id, '_perfdealer_city', 'Toronto' );
+		$settings = get_option( 'perfdealer_settings' );
+		$meta     = get_post_meta( $id );
+		update_option( 'perfdealer_db_version', '2' );
+
+		Lifecycle::maybe_upgrade();
+
+		$this->assertSame( '3', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( $settings, get_option( 'perfdealer_settings' ) );
+		$this->assertSame( $meta, get_post_meta( $id ) );
 	}
 
 	public function test_maybe_upgrade_creates_a_missing_table() {
@@ -86,7 +102,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		delete_option( 'perfdealer_db_version' );
 		Lifecycle::maybe_upgrade();
 		$this->assertTrue( $this->table_exists() );
-		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '3', get_option( 'perfdealer_db_version' ) );
 	}
 
 	public function test_activation_creates_the_log_table_and_upgrade_from_1_adds_it() {
@@ -96,7 +112,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_option( 'perfdealer_db_version', '1' );
 		Lifecycle::maybe_upgrade();
 		$this->assertTrue( self::has_table( $log ) );
-		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '3', get_option( 'perfdealer_db_version' ) );
 		$wpdb->query( "DROP TABLE IF EXISTS `{$log}`" ); // phpcs:ignore WordPress.DB
 		Lifecycle::activate();
 		$this->assertTrue( self::has_table( $log ) );
@@ -285,7 +301,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		switch_to_blog( $site_id );
 		$table = Lifecycle::table_name();
 		$this->assertTrue( self::has_table( $table ) );
-		$this->assertSame( '2', get_option( 'perfdealer_db_version' ) );
+		$this->assertSame( '3', get_option( 'perfdealer_db_version' ) );
 		restore_current_blog();
 
 		Lifecycle::on_deleted_site( get_site( $site_id ) );

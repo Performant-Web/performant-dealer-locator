@@ -100,4 +100,22 @@ test.describe( 'Locator search', () => {
 		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Retry' } ).click();
 		await expect( page.locator( '.perfdealer-results li' ).first() ).toBeVisible();
 	} );
+
+	test( 'category_match="all" with both categories ticked lists only the dealer in both (F12)', async ( { page, requestUtils } ) => {
+		const dealers = JSON.parse( wpCli( `post list --post_type=perfdealer --post_status=publish --format=json --fields=ID,post_title` ) || '[]' ) as { ID: number }[];
+		expect( dealers.length ).toBeGreaterThan( 1 );
+		wpCli( `eval 'wp_set_object_terms( ${ dealers[ 0 ].ID }, array( "Retail", "Service" ), "perfdealer_category" ); Performant\\DealerLocator\\Dataset::start();'` );
+		wpCli( `eval '$g = 0; while ( Performant\\DealerLocator\\Core\\Jobs::is_running( "dataset" ) && ++$g < 30 ) { do_action( "perfdealer_job_run", "dataset" ); }'` );
+		const post = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: { title: 'Locator all', content: '[performant_dealer_locator category_match="all"]', status: 'publish' },
+		} );
+		await page.goto( ( post as { link: string } ).link );
+		const locator = page.locator( '.perfdealer-locator' );
+		await locator.getByLabel( 'Retail' ).check();
+		await locator.getByLabel( 'Service' ).check();
+		await locator.getByRole( 'button', { name: 'Search' } ).click();
+		await expect( page.locator( '.perfdealer-results li' ) ).toHaveCount( 1 );
+	} );
 } );
