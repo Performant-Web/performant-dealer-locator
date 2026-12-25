@@ -14,7 +14,7 @@ use Performant\DealerLocator\Core\Events;
  */
 final class Templates {
 
-	public const NAMES = array( 'result.php' );
+	public const NAMES = array( 'result.php', 'dealer-page.php' );
 
 	/**
 	 * Paths found so far in this request.

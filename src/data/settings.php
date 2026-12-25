@@ -3,7 +3,8 @@
  * The plugin's settings as data (CORE C2): key => rule. SPEC F8 and §9.
  *
  * Types: enum (choices), int (min, max), bool, text (max, required), url (max, schemes, template, site),
- * countries (max). `option` puts the value in its own option (autoload off) instead of perfdealer_settings.
+ * countries (max), slug (max; sanitize_title()), page (0 or a published page's id). `check` is a callable
+ * run on the cleaned value: true, or a WP_Error with the message. `option` puts the value in its own option (autoload off) instead of perfdealer_settings.
  *
  * @package Performant\DealerLocator
  */
@@ -79,6 +80,22 @@ return array(
 		'schemes' => 'https-or-site',
 		'option'  => 'perfdealer_geocoder_url',
 		'message' => __( 'The geocoder address must start with https:// or be on this site.', 'performant-dealer-locator' ),
+	),
+	'dealer_pages'         => array(
+		'type'    => 'bool',
+		'default' => false,
+	),
+	'pages_base'           => array(
+		'type'    => 'slug',
+		'default' => 'dealers',
+		'max'     => 50,
+		'check'   => array( \Performant\DealerLocator\Front\DealerPage::class, 'check_base' ),
+		'message' => __( 'Enter an address of 1 to 50 letters, numbers or dashes.', 'performant-dealer-locator' ),
+	),
+	'locator_page'         => array(
+		'type'    => 'page',
+		'default' => 0,
+		'message' => __( 'Choose a published page.', 'performant-dealer-locator' ),
 	),
 	'keep_data'            => array(
 		'type'    => 'bool',

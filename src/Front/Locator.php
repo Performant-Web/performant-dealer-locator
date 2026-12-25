@@ -75,6 +75,8 @@ final class Locator {
 			'hours_title' => __( 'Opening hours', 'performant-dealer-locator' ),
 			'open_24' => __( 'Open 24 hours', 'performant-dealer-locator' ),
 			'today' => __( 'Today', 'performant-dealer-locator' ),
+			'view_page' => __( 'View page', 'performant-dealer-locator' ),
+			'find_others' => __( 'Find other dealers', 'performant-dealer-locator' ),
 		);
 		// phpcs:enable WordPress.Arrays.MultipleStatementAlignment
 		/**
@@ -127,6 +129,7 @@ final class Locator {
 			'tileUrl'            => (string) Settings::get( 'tile_url' ),
 			'tileAttribution'    => (string) Settings::get( 'tile_attribution' ),
 			'tileAttributionUrl' => (string) Settings::get( 'tile_attribution_url' ),
+			'pageUrl'            => DealerPage::url( 0 ),
 			'labels'             => $labels,
 		);
 
@@ -170,7 +173,7 @@ final class Locator {
 	/**
 	 * The Directions address with {lat} and {lng}, which the script fills in per dealer.
 	 */
-	private static function directions(): string {
+	public static function directions(): string {
 		$placeholders = array(
 			'lat' => '{lat}',
 			'lng' => '{lng}',

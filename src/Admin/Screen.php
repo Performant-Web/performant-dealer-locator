@@ -276,8 +276,40 @@ final class Screen {
 			self::text_input( 'geocoder_url', (string) $v['geocoder_url'] ) . '<p class="description">' . esc_html__( "The default geocoder is OpenStreetMap's Nominatim: free, shared and not guaranteed. A busy site should use its own provider.", 'performant-dealer-locator' ) . ' <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">' . esc_html__( 'Geocoding policy', 'performant-dealer-locator' ) . '</a></p>',
 			'perfdealer-geocoder_url'
 		);
+		self::pages_rows( $v );
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Save changes', 'performant-dealer-locator' ) . '</button></p>';
 		echo '<div id="perfdealer-result" class="notice notice-success inline" role="status" hidden></div></form>';
+	}
+
+	/**
+	 * The dealer pages rows (F14).
+	 *
+	 * @param array<string,mixed> $v Settings.
+	 */
+	private static function pages_rows( array $v ): void {
+		self::row(
+			__( 'Dealer pages', 'performant-dealer-locator' ),
+			'<label><input type="checkbox" id="perfdealer-dealer_pages" name="dealer_pages" value="1"' . checked( $v['dealer_pages'], true, false ) . '> ' . esc_html__( 'Give each published dealer its own page', 'performant-dealer-locator' ) . '</label><p class="description">' . esc_html__( 'Dealer pages are public, and search engines and your sitemap list them.', 'performant-dealer-locator' ) . '</p>'
+		);
+		self::row(
+			__( 'Address of dealer pages', 'performant-dealer-locator' ),
+			'<code>' . esc_html( home_url( '/' ) ) . '</code><input type="text" class="regular-text" id="perfdealer-pages_base" name="pages_base" maxlength="50" value="' . esc_attr( (string) $v['pages_base'] ) . '">',
+			'perfdealer-pages_base'
+		);
+		$html = wp_dropdown_pages(
+			array(
+				'name'              => 'locator_page',
+				'id'                => 'perfdealer-locator_page',
+				'selected'          => (int) $v['locator_page'],
+				'show_option_none'  => esc_html__( 'None', 'performant-dealer-locator' ),
+				'option_none_value' => '0',
+				'echo'              => 0,
+			)
+		);
+		if ( '' === $html ) {
+			$html = '<select id="perfdealer-locator_page" name="locator_page"><option value="0">' . esc_html__( 'None', 'performant-dealer-locator' ) . '</option></select>';
+		}
+		self::row( __( 'Locator page', 'performant-dealer-locator' ), $html, 'perfdealer-locator_page' );
 	}
 
 	/**

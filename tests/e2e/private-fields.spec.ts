@@ -1,7 +1,8 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import type { Browser } from '@playwright/test';
 import { setPluginStatus } from './utils/main-flow';
-import { buildDataset, PRIVATE_VALUES, removeDealers, seedDealers } from './utils/lab';
+import { buildDataset, dealerPages, restorePermalinks, PRIVATE_VALUES, removeDealers, seedDealers } from './utils/lab';
+import { wpCli } from './utils/debug-log';
 
 // SPEC §6 Must never 3, §12 private-fields.spec (P5): for every dealer in the 12-dealer fixture, logged
 // out, the page HTML (JavaScript on and off) and GET /dealers carry only the whitelisted fields.
@@ -31,7 +32,21 @@ test.describe( 'Private fields stay private', () => {
 	} );
 
 	test.afterAll( () => {
+		restorePermalinks();
 		removeDealers();
+	} );
+
+	test( 'with dealer pages on, no dealer page has a private value', async ( { browser } ) => {
+		dealerPages( 'on' );
+		const ids = wpCli( 'post list --post_type=perfdealer --post_status=publish --field=ID' ).trim().split( /\s+/ ).filter( Boolean );
+		expect( ids.length ).toBeGreaterThanOrEqual( 12 );
+		const context = await loggedOut( browser, false );
+		for ( const id of ids ) {
+			const response = await context.request.get( `/?post_type=perfdealer&p=${ id }` );
+			expect( response.status() ).toBe( 200 );
+			expect( leaked( await response.text() ), `dealer ${ id }` ).toEqual( [] );
+		}
+		await context.close();
 	} );
 
 	test( 'GET /dealers, logged out, has only the public keys and no private value', async ( { browser } ) => {

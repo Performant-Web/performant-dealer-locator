@@ -36,6 +36,51 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertSame( 'any', Settings::get( 'category_match' ) );
 	}
 
+	public function test_pages_base_equal_to_a_page_is_refused(): void {
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Our shops',
+				'post_name'   => 'shops',
+				'post_status' => 'publish',
+			)
+		);
+		$result = Settings::save( array( 'pages_base' => 'shops' ) );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'That address is already used by Our shops', $result->get_error_message() );
+		$this->assertSame( 'dealers', Settings::get( 'pages_base' ) );
+	}
+
+	public function test_a_reserved_pages_base_is_refused(): void {
+		$result = Settings::save( array( 'pages_base' => 'wp-admin' ) );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'That address is reserved by WordPress.', $result->get_error_message() );
+	}
+
+	public function test_a_long_pages_base_is_refused(): void {
+		$this->assertInstanceOf( WP_Error::class, Settings::save( array( 'pages_base' => str_repeat( 'a', 51 ) ) ) );
+		$this->assertTrue( Settings::save( array( 'pages_base' => 'Our Dealers' ) ) );
+		$this->assertSame( 'our-dealers', Settings::get( 'pages_base' ) );
+	}
+
+	public function test_locator_page_must_be_a_published_page(): void {
+		$draft  = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'draft' ) );
+		$result = Settings::save( array( 'locator_page' => $draft ) );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'Choose a published page.', $result->get_error_message() );
+		$page = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) );
+		$this->assertTrue( Settings::save( array( 'locator_page' => (string) $page ) ) );
+		$this->assertSame( $page, Settings::get( 'locator_page' ) );
+	}
+
+	public function test_saving_dealer_pages_schedules_one_flush(): void {
+		update_option( 'rewrite_rules', array( 'x' => 'y' ) );
+		$this->assertTrue( Settings::save( array( 'dealer_pages' => false ) ) );
+		$this->assertSame( array( 'x' => 'y' ), get_option( 'rewrite_rules' ) );
+		$this->assertTrue( Settings::save( array( 'dealer_pages' => true ) ) );
+		$this->assertSame( '', get_option( 'rewrite_rules' ), 'Emptied: WordPress rebuilds them on the next request.' );
+	}
+
 	public function test_defaults(): void {
 		$this->assertSame(
 			array(
@@ -50,6 +95,9 @@ class SettingsTest extends WP_UnitTestCase {
 				'address_search'       => false,
 				'countries'            => array(),
 				'geocoder_url'         => 'https://nominatim.openstreetmap.org/search',
+				'dealer_pages'         => false,
+				'pages_base'           => 'dealers',
+				'locator_page'         => 0,
 				'keep_data'            => false,
 			),
 			Settings::defaults()

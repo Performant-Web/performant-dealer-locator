@@ -62,7 +62,13 @@ class TemplatesTest extends WP_UnitTestCase {
 	public function test_the_child_theme_wins(): void {
 		$this->use_theme( 'perfdealer-child' );
 		$this->assertStringEndsWith( 'perfdealer-child/performant-dealer-locator/result.php', Templates::locate( 'result.php' ) );
-		$this->assertSame( array( 'result.php' => 'child theme' ), Templates::overrides() );
+		$this->assertSame(
+			array(
+				'result.php'      => 'child theme',
+				'dealer-page.php' => 'child theme',
+			),
+			Templates::overrides()
+		);
 	}
 
 	public function test_a_parent_only_file_is_found(): void {

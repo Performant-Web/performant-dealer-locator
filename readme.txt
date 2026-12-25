@@ -37,6 +37,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: dealer pages, off by default (Settings > Display > Dealer pages): each published dealer gets a public page at `/dealers/<slug>/` (the address is a setting, filterable with `perfdealer_pages_base`), built only from the public fields, with no map and nothing loaded from another host. Locator results get a "View page" link, and a "Locator page" setting adds "Find other dealers". Override the markup with `performant-dealer-locator/dealer-page.php` in your theme. Deactivation removes the addresses. Dealer pages are listed in the site's sitemap.
 * New: the Dealer Search Box block and the `[performant_dealer_search page="12" label="…" button="…"]` shortcode: a small form that sends the visitor to the locator's page, where the locator runs the search. The query travels in the address's fragment, so it never reaches a server; it is not stored.
 * New: template overrides: put `performant-dealer-locator/result.php` in your theme or child theme to change the markup of a result, for the script and for the list without JavaScript. The `perfdealer_template_path` filter changes the file. A template that fails is skipped, and ours is used. The status header and Copy diagnostics list the files found.
 * New: "Any or all" of the ticked categories: a Display setting, overridable on the block and with the shortcode attribute `category_match`; with "all", a dealer must be in every ticked category.

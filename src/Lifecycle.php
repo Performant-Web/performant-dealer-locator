@@ -70,6 +70,9 @@ final class Lifecycle {
 			Dataset::start();
 		}
 		self::schedule_cleanup();
+		if ( Front\DealerPage::enabled() ) {
+			Front\DealerPage::schedule_flush();
+		}
 	}
 
 	/**
@@ -238,6 +241,8 @@ final class Lifecycle {
 		Core\Jobs::unschedule_all();
 		wp_clear_scheduled_hook( CleanupJob::HOOK );
 		self::clear_files();
+		// Dealer pages stop with the plugin (SPEC §14): no rule of ours stays.
+		Front\DealerPage::unregister();
 	}
 
 	/**
@@ -403,6 +408,7 @@ final class Lifecycle {
 		$text .= '<p>' . esc_html__( 'The dealer map uses map tiles from OpenStreetMap (tile.openstreetmap.org by default). They are requested only when a visitor presses "Show map" or, if the site owner turned on "Show the map with the page", when the locator scrolls into view. The tile provider then sees the visitor\'s IP address and the page they are on.', 'performant-dealer-locator' ) . '</p>';
 		$text .= '<p>' . esc_html__( 'If the site owner turned on address search, the place name a visitor types is sent by this site to a geocoder (nominatim.openstreetmap.org by default) and kept for 90 days, without any IP address or user.', 'performant-dealer-locator' ) . '</p>';
 		$text .= '<p>' . esc_html__( 'A visitor\'s own position, from "Use my location", never leaves their browser.', 'performant-dealer-locator' ) . '</p>';
+		$text .= '<p>' . esc_html__( 'With dealer pages on, each published dealer has a public page, listed in the site\'s sitemap.', 'performant-dealer-locator' ) . '</p>';
 		wp_add_privacy_policy_content( 'Performant Dealer Locator', wp_kses_post( wpautop( $text, false ) ) );
 	}
 }
