@@ -57,6 +57,9 @@ test.describe( 'Locator on a page', () => {
 		expect( html ).not.toContain( 'perfdealer-locator' );
 		expect( html ).not.toContain( 'data-perfdealer' );
 		expect( html ).not.toContain( 'locator.css' );
+		// Nor of the search box (F15): no markup, style or script.
+		expect( html ).not.toContain( 'perfdealer-search-box' );
+		expect( html ).not.toContain( 'search-box.js' );
 	} );
 
 	test( 'the server prints the dealer list in the markup', async ( { request } ) => {
