@@ -1,6 +1,6 @@
 <?php
 /**
- * The product fixture (SPEC §12), test-only: `wp eval-file tests/fixtures/dealers/dealers.php small|large|remove`.
+ * The product fixture (SPEC §12), test-only: `wp eval-file tests/fixtures/dealers/dealers.php small|large|markers|remove`.
  * tests/ never ships (.distignore).
  *
  * `hours` gives lab-02 weekly hours (F10). `small` creates 12 published dealers in Canada and the United States (lab-01 has a phone, fax, description and a
@@ -193,6 +193,27 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 	}
 
 	/**
+	 * F13's fixture: 120 located dealers in four categories, Retail blue, Service with an image, Parts and Rental unstyled.
+	 */
+	function dllab_markers(): void {
+		$names = array( 'Retail', 'Service', 'Parts', 'Rental' );
+		foreach ( $names as $name ) {
+			if ( ! get_term_by( 'name', $name, 'perfdealer_category' ) ) {
+				wp_insert_term( $name, 'perfdealer_category' );
+			}
+		}
+		update_term_meta( (int) get_term_by( 'name', 'Retail', 'perfdealer_category' )->term_id, 'perfdealer_color', 'blue' );
+		update_term_meta( (int) get_term_by( 'name', 'Service', 'perfdealer_category' )->term_id, 'perfdealer_icon', dllab_image( 'Service marker' ) );
+		for ( $n = 1; $n <= 120; $n++ ) {
+			$row             = dllab_large_row( $n * 10 + 1 );
+			$row['key']      = sprintf( 'lab-M%03d', $n );
+			$row['name']     = sprintf( 'Marker dealer %03d', $n );
+			$row['category'] = $names[ $n % 4 ];
+			dllab_create_dealer( $row );
+		}
+	}
+
+	/**
 	 * Force-delete every fixture dealer and the two fixture categories.
 	 */
 	function dllab_remove_dealers(): void {
@@ -214,7 +235,7 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 		foreach ( $images as $image ) {
 			wp_delete_attachment( (int) $image, true );
 		}
-		foreach ( array( 'Retail', 'Service' ) as $name ) {
+		foreach ( array( 'Retail', 'Service', 'Parts', 'Rental' ) as $name ) {
 			$term = get_term_by( 'name', $name, 'perfdealer_category' );
 			if ( $term ) {
 				wp_delete_term( $term->term_id, 'perfdealer_category' );
@@ -237,6 +258,8 @@ if ( 'remove' === $dllab_mode ) {
 	}
 	wp_suspend_cache_addition( false );
 	wp_defer_term_counting( false );
+} elseif ( 'markers' === $dllab_mode ) {
+	dllab_markers();
 } elseif ( 'small' === $dllab_mode ) {
 	foreach ( dllab_dealer_rows() as $dllab_row ) {
 		dllab_create_dealer( $dllab_row );

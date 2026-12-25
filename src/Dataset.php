@@ -300,7 +300,7 @@ final class Dataset {
 	 * Categories in use by the given dealers, by name.
 	 *
 	 * @param array<int,array<string,mixed>> $dealers Dealer records.
-	 * @return array<int,array{id:int,name:string}>
+	 * @return array<int,array<string,mixed>>
 	 */
 	private static function categories( array $dealers ): array {
 		$used = array();
@@ -323,12 +323,33 @@ final class Dataset {
 		);
 		$out   = array();
 		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
-			$out[] = array(
-				'id'   => (int) $term->term_id,
-				'name' => self::clean( $term->name ),
-			);
+			$out[] = self::category( $term );
 		}
 		return $out;
+	}
+
+	/**
+	 * One category's public entry, with its marker colour and image when it has them (SPEC F13).
+	 *
+	 * @param \WP_Term $term Category.
+	 * @return array<string,mixed>
+	 */
+	private static function category( \WP_Term $term ): array {
+		$entry = array(
+			'id'   => (int) $term->term_id,
+			'name' => self::clean( $term->name ),
+		);
+		$color = Admin\CategoryMarker::color( (int) $term->term_id );
+		if ( '' !== $color ) {
+			$entry['color'] = $color;
+			$entry['text']  = Admin\CategoryMarker::text_for( $color );
+		}
+		$icon = Admin\CategoryMarker::icon( (int) $term->term_id );
+		$url  = $icon > 0 ? wp_get_attachment_image_url( $icon, 'thumbnail' ) : false;
+		if ( is_string( $url ) && '' !== $url ) {
+			$entry['icon'] = $url;
+		}
+		return $entry;
 	}
 
 	/**

@@ -294,4 +294,26 @@ class DatasetTest extends WP_UnitTestCase {
 		}
 		$this->assertNotSame( 0, $with + $without );
 	}
+
+	public function test_category_marker_colour_and_icon(): void {
+		$blue  = (int) wp_insert_term( 'Blue shops', 'perfdealer_category' )['term_id'];
+		$plain = (int) wp_insert_term( 'Plain', 'perfdealer_category' )['term_id'];
+		$iconc = (int) wp_insert_term( 'Iconic', 'perfdealer_category' )['term_id'];
+		$image = (int) self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		update_term_meta( $blue, 'perfdealer_color', 'blue' );
+		update_term_meta( $iconc, 'perfdealer_icon', $image );
+		$id = $this->dealer( array( 'lat' => '1', 'lng' => '2' ), array( 'post_status' => 'publish' ) );
+		wp_set_object_terms( $id, array( $blue, $plain, $iconc ), 'perfdealer_category' );
+		$cats = array_column( $this->build()['categories'], null, 'id' );
+		$this->assertSame( '#0693e3', $cats[ $blue ]['color'] );
+		$this->assertSame( '#000000', $cats[ $blue ]['text'] );
+		$this->assertSame( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( $cats[ $iconc ]['icon'], PHP_URL_HOST ) );
+		$this->assertSame( array( 'id', 'name' ), array_keys( $cats[ $plain ] ) );
+
+		wp_delete_attachment( $image, true );
+		$data = $this->build();
+		$cats = array_column( $data['categories'], null, 'id' );
+		$this->assertArrayNotHasKey( 'icon', $cats[ $iconc ] );
+		$this->assertCount( 1, $data['dealers'] );
+	}
 }

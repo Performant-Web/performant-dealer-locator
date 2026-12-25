@@ -162,4 +162,20 @@ class DealerLabTest extends WP_UnitTestCase {
 		$this->assertFalse( get_term_by( 'name', 'Retail', 'perfdealer_category' ) );
 		$this->assertFalse( get_term_by( 'name', 'Service', 'perfdealer_category' ) );
 	}
+
+	public function test_markers_fixture_and_remove() {
+		$this->seed( 'markers' );
+		$ids = get_posts( array( 'post_type' => 'perfdealer', 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertCount( 120, $ids );
+		$this->assertNotSame( '', get_post_meta( $this->by_key( 'lab-M120' ), '_perfdealer_lat', true ) );
+		$retail = get_term_by( 'name', 'Retail', 'perfdealer_category' );
+		$this->assertSame( 'blue', get_term_meta( $retail->term_id, 'perfdealer_color', true ) );
+		$service = get_term_by( 'name', 'Service', 'perfdealer_category' );
+		$this->assertTrue( wp_attachment_is_image( (int) get_term_meta( $service->term_id, 'perfdealer_icon', true ) ) );
+
+		$this->seed( 'remove' );
+		$left = get_posts( array( 'post_type' => 'perfdealer', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertSame( array(), $left );
+		$this->assertFalse( get_term_by( 'name', 'Parts', 'perfdealer_category' ) );
+	}
 }
