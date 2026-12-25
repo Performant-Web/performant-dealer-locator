@@ -101,4 +101,38 @@ class CustomFieldsTest extends WP_UnitTestCase {
 		$this->assertTrue( CustomFields::save_value( $id, 'catalogue', '' ) );
 		$this->assertFalse( metadata_exists( 'post', $id, '_perfdealer_cf_catalogue' ) );
 	}
+
+	public function test_front_end_requests_do_not_read_the_definitions_or_register_meta(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$key = CustomFields::META_PREFIX . 'brands';
+		remove_action( 'init', array( CustomFields::class, 'register_meta' ) );
+		remove_action( 'admin_init', array( CustomFields::class, 'register_meta' ) );
+		remove_action( 'rest_api_init', array( CustomFields::class, 'register_meta' ) );
+		unregister_meta_key( 'post', $key, 'perfdealer' );
+
+		$reads = 0;
+		$count = static function ( $pre ) use ( &$reads ) {
+			++$reads;
+			return $pre;
+		};
+		add_filter( 'pre_option_' . CustomFields::OPTION, $count );
+
+		CustomFields::init();
+		// Not do_action( 'init' ): other components would register twice. Our callback must not be on it.
+		$this->assertFalse( has_action( 'init', array( CustomFields::class, 'register_meta' ) ) );
+		remove_filter( 'pre_option_' . CustomFields::OPTION, $count );
+
+		$this->assertFalse( registered_meta_key_exists( 'post', $key, 'perfdealer' ) );
+		$this->assertSame( 0, $reads );
+
+		// Not do_action( 'admin_init' ): core's own callbacks there make HTTP calls.
+		$this->assertNotFalse( has_action( 'admin_init', array( CustomFields::class, 'register_meta' ) ) );
+		$this->assertNotFalse( has_action( 'rest_api_init', array( CustomFields::class, 'register_meta' ) ) );
+		CustomFields::register_meta();
+		$this->assertTrue( registered_meta_key_exists( 'post', $key, 'perfdealer' ) );
+		$this->assertSame( 'https://example.com', get_registered_meta_keys( 'post', 'perfdealer' )[ $key ]['sanitize_callback']( 'https://example.com' ) );
+
+		remove_action( 'admin_init', array( CustomFields::class, 'register_meta' ) );
+		remove_action( 'rest_api_init', array( CustomFields::class, 'register_meta' ) );
+	}
 }

@@ -62,7 +62,9 @@ test.describe( 'Import and export tab', () => {
 		await waitFor( link );
 		const [ download ] = await Promise.all( [ page.waitForEvent( 'download' ), link.click() ] );
 		const lines = readFileSync( await download.path(), 'utf8' ).trim().split( /\r?\n/ );
-		expect( lines[ 0 ].split( ',' ) ).toHaveLength( 19 );
+		// The CSV fields plus one custom_<key> column per defined custom field (F9 to F11).
+		const expected = Number( wpCli( `eval 'echo count( \\Performant\\DealerLocator\\Import\\Mapper::FIELDS ) + count( \\Performant\\DealerLocator\\CustomFields::all() );'` ).trim() );
+		expect( lines[ 0 ].split( ',' ) ).toHaveLength( expected );
 		expect( lines ).toHaveLength( 4 );
 	} );
 } );
