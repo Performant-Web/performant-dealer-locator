@@ -366,6 +366,7 @@ function resultValues( item, config, data ) {
 			? hours.details( d, Date.now(), config.labels, lang )
 			: null,
 		directions: isLocated( d ) ? directionsUrl( config.directions, d ) : '',
+		page: config.pageUrl ? config.pageUrl + encodeURIComponent( d.id ) : '',
 	};
 }
 
@@ -379,13 +380,14 @@ function isEmpty( value ) {
 	);
 }
 
-// The href for each data-perfdealer-link kind; `page` is reserved for dealer pages and left alone.
+// The href for each data-perfdealer-link kind.
 function linkHref( kind, values ) {
 	const known = {
 		phone: values.phone && 'tel:' + values.phone.replace( /[^0-9+]/g, '' ),
 		email: values.email && 'mailto:' + values.email,
 		website: values.website,
 		directions: values.directions,
+		page: values.page,
 	};
 	return known[ kind ] || '';
 }
@@ -425,14 +427,14 @@ function renderDealer( item, config, data, template ) {
 		}
 	} );
 	li.querySelectorAll( '[data-perfdealer-link]' ).forEach( ( node ) => {
-		const kind = node.getAttribute( 'data-perfdealer-link' );
-		if ( kind !== 'page' ) {
-			const href = linkHref( kind, values );
-			if ( href ) {
-				node.setAttribute( 'href', href );
-			} else {
-				node.removeAttribute( 'href' );
-			}
+		const href = linkHref(
+			node.getAttribute( 'data-perfdealer-link' ),
+			values
+		);
+		if ( href ) {
+			node.setAttribute( 'href', href );
+		} else {
+			node.removeAttribute( 'href' );
 		}
 	} );
 	return li;

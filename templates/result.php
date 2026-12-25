@@ -10,6 +10,7 @@
  * @package Performant\DealerLocator
  */
 
+use Performant\DealerLocator\Front\DealerPage;
 use Performant\DealerLocator\Front\Locator;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -27,6 +28,7 @@ $perfdealer_text  = array(
 	'hours_state'  => '',
 	'distance'     => '',
 	'directions'   => '',
+	'page'         => DealerPage::url( (int) ( $dealer['id'] ?? 0 ) ),
 	'hours_table'  => isset( $dealer['hours_week'] ) ? 'yes' : '',
 	'custom'       => Locator::custom_lines( $dealer ),
 	'image'        => isset( $dealer['image'] ) ? esc_url( (string) $dealer['image'], array( 'http', 'https' ) ) : '',
@@ -97,4 +99,8 @@ if ( $perfdealer_line( 'hours' ) ) {
 }
 if ( $perfdealer_blank ) {
 	echo '<br' . $perfdealer_if( 'directions' ) . '><a data-perfdealer-link="directions"' . $perfdealer_if( 'directions' ) . '>' . esc_html( $labels['directions'] ) . '</a>';
+}
+if ( '' !== $perfdealer_text['page'] ) {
+	$perfdealer_href = $perfdealer_blank ? '' : ' href="' . esc_url( $perfdealer_text['page'] ) . '"';
+	echo '<br' . $perfdealer_if( 'page' ) . '><a data-perfdealer-link="page"' . $perfdealer_if( 'page' ) . $perfdealer_href . '>' . esc_html( $labels['view_page'] ) . '</a>';
 }

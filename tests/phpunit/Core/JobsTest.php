@@ -68,6 +68,13 @@ class JobsTest extends WP_UnitTestCase {
 		$this->deadlines = array();
 	}
 
+	public function tear_down(): void {
+		if ( ! post_type_exists( 'perfdealer' ) ) {
+			\Performant\DealerLocator\DealerType::register();
+		}
+		parent::tear_down();
+	}
+
 	public function test_three_batches_run_to_done_and_finish_once(): void {
 		$finished = 0;
 		add_action(

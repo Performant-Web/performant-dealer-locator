@@ -49,6 +49,9 @@
 				address_search: form.elements.address_search.checked,
 				countries: Array.prototype.map.call( form.elements.countries.selectedOptions, function ( o ) { return o.value; } ),
 				geocoder_url: form.elements.geocoder_url.value,
+				dealer_pages: form.elements.dealer_pages.checked,
+				pages_base: form.elements.pages_base.value,
+				locator_page: form.elements.locator_page.value,
 			};
 			send( '/settings', body ).then( function ( r ) {
 				if ( r.ok ) {

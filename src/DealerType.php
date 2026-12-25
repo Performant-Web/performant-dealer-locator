@@ -51,7 +51,7 @@ final class DealerType {
 		$caps = self::post_caps();
 		register_post_type(
 			self::POST_TYPE,
-			array(
+			Front\DealerPage::post_type_args() + array(
 				'labels'              => array(
 					'name'          => __( 'Dealers', 'performant-dealer-locator' ),
 					'singular_name' => __( 'Dealer', 'performant-dealer-locator' ),

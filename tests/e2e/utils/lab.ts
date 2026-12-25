@@ -133,3 +133,23 @@ export function childTheme( action: 'on' | 'off' ): void {
 		testsCli( `rm -rf wp-content/themes/${ theme }` );
 	} );
 }
+
+let previousStructure: string | null = null;
+
+/** Dealer pages (SPEC F14) on or off, with pretty permalinks either way; restorePermalinks() puts the structure back. */
+export function dealerPages( action: 'on' | 'off' ): void {
+	if ( previousStructure === null ) {
+		previousStructure = wpCli( 'option get permalink_structure' ).trim();
+		wpCli( "rewrite structure '/%postname%/'" );
+	}
+	wpCli( `eval 'Performant\\DealerLocator\\Core\\Settings::save( array( "dealer_pages" => ${ action === 'on' ? 'true' : 'false' } ) );'` );
+	wpCli( 'rewrite flush' );
+}
+
+/** Undo dealerPages(): pages off and the previous permalink structure. */
+export function restorePermalinks(): void {
+	dealerPages( 'off' );
+	wpCli( `rewrite structure '${ previousStructure ?? '' }'` );
+	wpCli( 'rewrite flush' );
+	previousStructure = null;
+}

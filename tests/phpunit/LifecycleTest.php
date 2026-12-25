@@ -182,6 +182,28 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertEqualsWithDelta( time() + DAY_IN_SECONDS, $event->timestamp, 60 );
 	}
 
+	public function tear_down() {
+		if ( ! post_type_exists( 'perfdealer' ) ) {
+			\Performant\DealerLocator\DealerType::register();
+		}
+		parent::tear_down();
+	}
+
+	public function test_deactivation_leaves_no_dealer_page_rule() {
+		global $wp_rewrite;
+		$wp_rewrite->set_permalink_structure( '/%postname%/' );
+		update_option( \Performant\DealerLocator\Core\Settings::OPTION, array( 'dealer_pages' => true ) );
+		unregister_post_type( 'perfdealer' );
+		\Performant\DealerLocator\DealerType::register();
+		flush_rewrite_rules( false );
+		$this->assertNotEmpty( preg_grep( '#^dealers/#', array_keys( (array) get_option( 'rewrite_rules' ) ) ) );
+
+		Lifecycle::deactivate();
+
+		$this->assertSame( array(), preg_grep( '#^dealers/#', array_keys( (array) get_option( 'rewrite_rules' ) ) ) );
+		$wp_rewrite->set_permalink_structure( '' );
+	}
+
 	public function test_deactivation_unschedules_the_cleanup() {
 		Lifecycle::activate();
 

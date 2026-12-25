@@ -87,6 +87,10 @@ final class Settings {
 				continue;
 			}
 			$value = self::clean( $rule, $input[ $key ] );
+			if ( ! $value instanceof WP_Error && isset( $rule['check'] ) && is_callable( $rule['check'] ) ) {
+				$checked = call_user_func( $rule['check'], $value );
+				$value   = $checked instanceof WP_Error ? $checked : $value;
+			}
 			if ( $value instanceof WP_Error ) {
 				return Rest::error( 'invalid_setting', $value->get_error_message(), 400, $key );
 			}
@@ -94,6 +98,7 @@ final class Settings {
 		}
 
 		$old_geocoder = self::get( 'geocoder_url' );
+		$old_pages    = array( self::get( 'dealer_pages' ), self::get( 'pages_base' ) );
 		$own          = array();
 		foreach ( $clean as $key => $value ) {
 			if ( isset( $schema[ $key ]['option'] ) ) {
@@ -111,6 +116,11 @@ final class Settings {
 			Dataset::set_state( 'geocoder_code', null );
 			Dataset::set_state( 'geocoder_pause', null );
 			Dataset::set_state( 'geocoder_blocked', null );
+		}
+		$new_pages = array( self::get( 'dealer_pages' ), self::get( 'pages_base' ) );
+		if ( $new_pages !== $old_pages ) {
+			// The rewrite rules change: flushed once on the next request (F14).
+			Dataset::set_state( 'flush_rules', 1 );
 		}
 		return true;
 	}
@@ -155,6 +165,12 @@ final class Settings {
 				return self::clean_url( $rule, $value, $fail );
 			case 'countries':
 				return self::clean_countries( $rule, $value );
+			case 'slug':
+				$slug = is_string( $value ) ? sanitize_title( $value ) : '';
+				return '' === $slug || strlen( $slug ) > $rule['max'] ? $fail : $slug;
+			case 'page':
+				$id = is_scalar( $value ) && preg_match( '/^\d+$/', (string) $value ) ? (int) $value : -1;
+				return 0 === $id || ( $id > 0 && 'page' === get_post_type( $id ) && 'publish' === get_post_status( $id ) ) ? $id : $fail;
 		}
 		return $fail;
 	}
