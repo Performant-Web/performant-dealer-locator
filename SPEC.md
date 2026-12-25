@@ -411,7 +411,7 @@ Times use the visitor's locale. A result also has "Opening hours": the weekly ta
 - [ ] Given a `link` value `javascript:alert(1)`, then it is rejected with the field named and the earlier value kept.
 - [ ] Given the field is removed and added again with the same label, then the dealers' values are back.
 - [ ] Given a CSV with `custom_brands`, then the values import; given `custom_unknown`, then the dry run reports the column as ignored.
-- [ ] Given a subscriber, then the Fields tab and `POST /fields` answer 403.
+- [x] Given a subscriber, then the Fields tab and `POST /fields` answer 403.
 
 **F12 Any or all categories.** Code: `assets/locator.js` (rule), `Front\Locator` (the option), `Front\Embed` (the attribute). New setting `category_match` (`any`, the default and v0.1's behaviour, or `all`) on the Display tab; the block and shortcode take `category_match` to override it (F7). With `all`, a dealer passes the ticked categories only when it is in every one of them. The block's own `categories` limit stays "any of these": it decides which dealers can be found at all, and `category_match` applies to what the visitor ticks inside that set. With nothing ticked, no filter. If `all` and two or more are ticked and no dealer is in all of them, the results region says "No dealer is in all of the ticked categories." instead of the "No dealer found" line.
 - [ ] Given dealers A (red), B (blue), C (red and blue) and `all` with red and blue ticked, then only C is listed; with `any`, A, B and C.
@@ -530,7 +530,7 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 
 **v0.2 design additions** (v0.1's text above is unchanged).
 
-- **New components** (11, one job each): `Hours` (hours rules and the text form), `Admin\HoursEditor` (the editor's hours rows), `CustomFields` (definitions, values), `Admin\FieldsTab` (the Fields tab), `Admin\CategoryMarker` (colour and image on the category screen), `Front\DealerPage` (a dealer's own page), `Front\SearchBox` (the search box block and shortcode), `Front\Templates` (finds and renders the overridable templates), `SettingsTransfer` (settings export and import), `assets/hours.js` (the badge and the table), `assets/cluster.js` (clusters), with the small `assets/search-box.js`. `Dataset` gains one function that makes one dealer's public entry, used by the build and by `Front\DealerPage`, so there is one whitelist. Each stays under the file limits of AGENTS.md.
+- **New components** (11, one job each): `Hours` (hours rules and the text form), `Admin\HoursEditor` (the editor's hours rows), `CustomFields` (definitions, values), `Admin\FieldsTab` (the Fields tab, with its script `assets/fields-tab.js`), `Admin\CategoryMarker` (colour and image on the category screen), `Front\DealerPage` (a dealer's own page), `Front\SearchBox` (the search box block and shortcode), `Front\Templates` (finds and renders the overridable templates), `SettingsTransfer` (settings export and import), `assets/hours.js` (the badge and the table), `assets/cluster.js` (clusters), with the small `assets/search-box.js`. `Dataset` gains one function that makes one dealer's public entry, used by the build and by `Front\DealerPage`, so there is one whitelist. Each stays under the file limits of AGENTS.md.
 - **New stored data:**
 
 | Setting / stored data | Where stored | Default | Removed on uninstall? |
@@ -556,7 +556,7 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | Component (path) | Flows (§8) | Roles |
 | --- | --- | --- |
 | `src/Hours.php`, `src/Admin/HoursEditor.php`, `assets/hours.js` | F10 | administrator, logged-out visitor (the badge) |
-| `src/CustomFields.php`, `src/Admin/FieldsTab.php` | F11 | administrator, subscriber (refused) |
+| `src/CustomFields.php`, `src/Admin/FieldsTab.php`, `assets/fields-tab.js` | F11 | administrator, subscriber (refused) |
 | `src/Admin/CategoryMarker.php`, `assets/cluster.js` | F13 | administrator, logged-out visitor (the map) |
 | `src/Front/DealerPage.php` | F14 | logged-out visitor |
 | `src/Front/SearchBox.php`, `assets/search-box.js` | F15 | logged-out visitor |

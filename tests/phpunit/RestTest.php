@@ -390,6 +390,30 @@ class RestTest extends WP_UnitTestCase {
 		return rest_get_server()->dispatch( $request )->get_data();
 	}
 
+	public function test_fields_route(): void {
+		delete_option( 'perfdealer_fields' );
+		$row = static fn( string $label ) => array( 'label' => $label, 'type' => 'text' );
+		$this->assertSame( 401, $this->post( '/fields', array( 'fields' => array() ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->post( '/fields', array( 'fields' => array() ) )->get_status() );
+		$this->admin();
+
+		$ok = $this->post( '/fields', array( 'fields' => array( $row( 'Brands' ), array( 'label' => 'Catalogue', 'type' => 'link' ) ) ) );
+		$this->assertSame( 200, $ok->get_status() );
+		$this->assertSame( array( 'brands', 'catalogue' ), array_column( get_option( 'perfdealer_fields' ), 'key' ) );
+		$this->assertSame( array( 'brands', 'catalogue' ), array_column( $ok->get_data()['fields'], 'key' ) );
+
+		$many = $this->post( '/fields', array( 'fields' => array_map( $row, range( 1, 11 ) ) ) );
+		$this->assertSame( 400, $many->get_status() );
+		$this->assertSame( 'perfdealer_invalid_field', $many->get_data()['code'] );
+		$this->assertSame( '10 fields is the limit', $many->get_data()['message'] );
+		$empty = $this->post( '/fields', array( 'fields' => array( $row( '' ) ) ) );
+		$this->assertSame( 400, $empty->get_status() );
+		$this->assertSame( 'Enter a label', $empty->get_data()['message'] );
+		$this->assertSame( 0, $empty->get_data()['data']['field'] );
+		$this->assertCount( 2, get_option( 'perfdealer_fields' ) );
+	}
+
 	public function tear_down(): void {
 		Clock::freeze( null );
 		delete_option( 'dllab_geocoder' );
