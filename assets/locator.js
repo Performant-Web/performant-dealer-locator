@@ -254,6 +254,7 @@ function mapEntry( d, number, context ) {
 		imageAlt: d.image_alt || '',
 		fax: d.fax ? faxLine( context.labels, d.fax ) : '',
 		description: d.description || '',
+		categories: d.categories || [],
 	};
 }
 
@@ -554,6 +555,7 @@ function init( root ) {
 					detail: {
 						dealers,
 						directionsLabel: labels.directions,
+						categories: context.categories || [],
 					},
 				} )
 			);
@@ -625,6 +627,7 @@ function init( root ) {
 				} );
 				mapReady = true;
 				context.countries = data && data.countries;
+				context.categories = data && data.categories;
 				publish(
 					latest ||
 						startDealers(
@@ -710,6 +713,7 @@ function init( root ) {
 		}
 		show( ...nodes );
 		context.countries = data.countries;
+		context.categories = data.categories;
 		publish( mapDealers( shown, context ) );
 		addShowButtons();
 	}

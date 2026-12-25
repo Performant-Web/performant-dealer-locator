@@ -47,7 +47,7 @@ export function geocoderCalls(): GeocoderCall[] {
 }
 
 /** Create the fixture dealers, then let the jobs they start finish. */
-export function seedDealers( size: 'small' | 'large' = 'small' ): void {
+export function seedDealers( size: 'small' | 'large' | 'markers' = 'small' ): void {
 	testsCli( `wp eval-file ${ DEALERS } ${ size }` );
 	runDueCron();
 }

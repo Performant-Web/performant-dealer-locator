@@ -5,8 +5,38 @@
 ( function () {
 	'use strict';
 
-	const L = window.L;
+	const L = typeof window !== 'undefined' ? window.L : null;
 	const START_ZOOM = 13;
+	const HEX = /^#[0-9a-f]{6}$/i;
+
+	/**
+	 * The style of a dealer's marker (SPEC F13): the lowest term id with an icon, else the lowest with a colour, else null.
+	 * `noIcon` skips icons (an image that failed to load).
+	 * @param {number[]} ids        The dealer's category ids.
+	 * @param {Object}   byId       The data's categories by id.
+	 * @param {boolean}  [noIcon]
+	 */
+	function markerStyle( ids, byId, noIcon ) {
+		const cats = ( ids || [] )
+			.slice()
+			.sort( ( a, b ) => a - b )
+			.map( ( id ) => ( byId || {} )[ id ] )
+			.filter( Boolean );
+		const withIcon = noIcon
+			? null
+			: cats.find( ( c ) => /^https?:\/\//i.test( c.icon || '' ) );
+		if ( withIcon ) {
+			return { icon: withIcon.icon };
+		}
+		const withColor = cats.find( ( c ) => HEX.test( c.color || '' ) );
+		if ( withColor ) {
+			return {
+				color: withColor.color,
+				text: HEX.test( withColor.text || '' ) ? withColor.text : '#ffffff',
+			};
+		}
+		return null;
+	}
 
 	function escape( text ) {
 		return String( text ).replace(
@@ -98,6 +128,36 @@
 		return map;
 	}
 
+	function markerIcon( number, style, onBroken ) {
+		const html = node( 'span', number === '' ? '' : String( number ) );
+		if ( style && style.icon ) {
+			const box = node( 'span', '', { class: 'perfdealer-marker-image' } );
+			const img = node( 'img', '', {
+				src: style.icon,
+				alt: '',
+				height: '32',
+			} );
+			img.addEventListener( 'error', onBroken );
+			box.appendChild( img );
+			html.className = 'perfdealer-marker-number';
+			box.appendChild( html );
+			return L.divIcon( {
+				className: 'perfdealer-marker',
+				html: box,
+				iconSize: [ 32, 32 ],
+			} );
+		}
+		if ( style && style.color ) {
+			html.style.background = style.color;
+			html.style.color = style.text;
+		}
+		return L.divIcon( {
+			className: 'perfdealer-marker',
+			html,
+			iconSize: [ 28, 28 ],
+		} );
+	}
+
 	function start( root, area ) {
 		const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
 		const map = baseMap( area, config, () =>
@@ -105,20 +165,33 @@
 		);
 		const markers = L.layerGroup().addTo( map );
 		let byId = {};
+		let cats = {};
 
 		function draw( detail ) {
 			markers.clearLayers();
 			byId = {};
+			cats = {};
+			( detail.categories || [] ).forEach( ( c ) => {
+				cats[ c.id ] = c;
+			} );
 			const points = [];
 			detail.dealers.forEach( ( d ) => {
 				const number = d.number === null ? '' : d.number;
+				const ids = d.categories || [];
 				const marker = L.marker( [ d.lat, d.lng ], {
 					keyboard: false,
-					icon: L.divIcon( {
-						className: 'perfdealer-marker',
-						html: '<span>' + number + '</span>',
-						iconSize: [ 28, 28 ],
-					} ),
+					icon: markerIcon(
+						number,
+						markerStyle( ids, cats ),
+						() =>
+							marker.setIcon(
+								markerIcon(
+									number,
+									markerStyle( ids, cats, true ),
+									null
+								)
+							)
+					),
 				} );
 				marker.bindPopup( popup( d, detail.directionsLabel ) );
 				marker.on( 'popupopen', () =>
@@ -202,5 +275,10 @@
 	}
 
 	start.picker = picker;
-	window.perfdealerMap = start;
+	start.markerStyle = markerStyle;
+	if ( typeof module !== 'undefined' ) {
+		module.exports = { markerStyle };
+	} else {
+		window.perfdealerMap = start;
+	}
 } )();
