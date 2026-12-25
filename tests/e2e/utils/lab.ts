@@ -112,3 +112,24 @@ export function otherHosts( log: BrowserRequest[], site: string ): string[] {
 		.filter( ( host ) => host !== new URL( site ).host );
 	return [ ...new Set( hosts ) ];
 }
+
+const THEMES = `${ FIXTURES }/themes`;
+const CHILD_THEMES = [ 'perfdealer-parent', 'perfdealer-child' ];
+let previousTheme = '';
+
+/** `on` copies the fixture parent and child themes into wp-content/themes and activates the child (SPEC F16); `off` restores the previous theme and removes them. */
+export function childTheme( action: 'on' | 'off' ): void {
+	if ( action === 'on' ) {
+		previousTheme = wpCli( 'theme list --status=active --field=name' ).trim();
+		CHILD_THEMES.forEach( ( theme ) => testsCli( `cp -r ${ THEMES }/${ theme } wp-content/themes/${ theme }` ) );
+		wpCli( 'theme activate perfdealer-child' );
+		return;
+	}
+	if ( previousTheme ) {
+		wpCli( `theme activate ${ previousTheme }` );
+	}
+	CHILD_THEMES.forEach( ( theme ) => {
+		wpCli( `option delete theme_mods_${ theme }` );
+		testsCli( `rm -rf wp-content/themes/${ theme }` );
+	} );
+}

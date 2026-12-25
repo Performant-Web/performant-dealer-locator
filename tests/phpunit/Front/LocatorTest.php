@@ -128,10 +128,10 @@ class LocatorTest extends WP_UnitTestCase {
 		$items = explode( '<li>', $html );
 		$this->assertCount( 3, $items );
 		$first = $items[1];
-		$this->assertMatchesRegularExpression( '#^<img class="perfdealer-image" src="https?://[^"]+" alt="Shop &quot;front&quot;" loading="lazy"><strong>Full</strong>#', $first );
+		$this->assertMatchesRegularExpression( '#^<img class="perfdealer-image" data-perfdealer="image" data-perfdealer-if="image" src="https?://[^"]+" alt="Shop &quot;front&quot;" loading="lazy"><strong data-perfdealer="name">Full</strong>#', $first );
 		$phone = strpos( $first, '613 555 0101' );
 		$fax   = strpos( $first, 'Fax: 613 555 0199' );
-		$desc  = strpos( $first, '<span class="perfdealer-description">Open late<br />' );
+		$desc  = strpos( $first, '<span class="perfdealer-description" data-perfdealer="description" data-perfdealer-if="description">Open late<br />' );
 		$this->assertNotFalse( $phone );
 		$this->assertGreaterThan( $phone, $fax );
 		$this->assertGreaterThan( $fax, $desc );
@@ -317,10 +317,25 @@ class LocatorTest extends WP_UnitTestCase {
 		$html  = $this->render();
 		$items = explode( '<li>', (string) strstr( $html, '<noscript>' ) );
 		$this->assertStringContainsString( '<details class="perfdealer-hours"><summary>Opening hours</summary><table><tbody><tr><th scope="row">Mon</th><td>09:00–12:00, 13:00–17:00</td></tr><tr><th scope="row">Tue</th><td>Closed</td></tr>', $items[1] );
-		$this->assertStringContainsString( '<th scope="row">Sat</th><td>Open 24 hours</td></tr><tr><th scope="row">Sun</th><td>Closed</td></tr></tbody></table></details><br>Call ahead', $items[1] );
+		$this->assertStringContainsString( '<th scope="row">Sat</th><td>Open 24 hours</td></tr><tr><th scope="row">Sun</th><td>Closed</td></tr></tbody></table></details><br data-perfdealer-if="hours"><span data-perfdealer="hours" data-perfdealer-if="hours">Call ahead</span>', $items[1] );
 		$this->assertStringNotContainsString( 'perfdealer-hours-state', $html );
 		$this->assertStringNotContainsString( 'Open now', $items[1] );
-		$this->assertSame( '<strong>Text</strong><br>Mon-Fri 9-5<br />' . "\n" . 'Sat 10-2</li></ul></noscript></div>', $items[2] );
+		$this->assertSame( '<strong data-perfdealer="name">Text</strong><br data-perfdealer-if="hours"><span data-perfdealer="hours" data-perfdealer-if="hours">Mon-Fri 9-5<br />' . "\n" . 'Sat 10-2</span></li></ul></noscript></div>', $items[2] );
 		$this->assertStringContainsString( 'assets\\/hours.js', $html );
+	}
+
+	public function test_the_script_copy_is_a_template_with_every_element_hidden(): void {
+		Dataset::store( array( $this->dealer( 'A' ) ) );
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '#<template class="perfdealer-result-template"><img .*<strong data-perfdealer="name"></strong>.*data-perfdealer-link="phone"[^>]* hidden>.*data-perfdealer-link="directions"[^>]* hidden>Directions</a></template>#', $html );
+	}
+
+	public function test_a_name_with_script_tags_is_printed_escaped(): void {
+		$record         = $this->dealer( 'Placeholder' );
+		$record['name'] = '<script>alert(1)</script>';
+		Dataset::store( array( $record ) );
+		$html = (string) strstr( $this->render(), '<noscript>' );
+		$this->assertStringNotContainsString( '<script>alert', $html );
+		$this->assertStringContainsString( '&lt;script&gt;alert(1)&lt;/script&gt;', $html );
 	}
 }

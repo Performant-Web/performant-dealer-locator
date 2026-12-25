@@ -179,7 +179,13 @@ final class Status {
 				$html .= ' <a class="button" href="' . esc_url( $action[1] ) . '">' . $label . '</a>';
 			}
 		}
-		return $html . '</p></div>';
+		$html .= '</p>';
+		$files = array_keys( Front\Templates::overrides() );
+		if ( array() !== $files ) {
+			/* translators: %s: template file names, such as result.php. */
+			$html .= '<p>' . esc_html( sprintf( __( 'Templates from your theme: %s', 'performant-dealer-locator' ), implode( ', ', $files ) ) ) . '</p>';
+		}
+		return $html . '</div>';
 	}
 
 	/**
@@ -225,6 +231,7 @@ final class Status {
 			'Location not found'       => (string) self::failed(),
 			'Data version'             => '' !== $version ? $version : 'none',
 			'Last build'               => $last,
+			'Template overrides'       => self::template_overrides(),
 		);
 		foreach ( array( 'dataset', 'import', 'export', 'lookup' ) as $job ) {
 			$facts[ 'Job ' . $job ] = Jobs::is_running( $job ) ? 'running' : 'idle';
@@ -251,6 +258,18 @@ final class Status {
 			'Plugins'                   => Diagnostics::plugins(),
 			'Problems'                  => array( 'Status' => $problems ),
 		);
+	}
+
+	/**
+	 * The template files the theme overrides, for the diagnostics block.
+	 */
+	private static function template_overrides(): string {
+		$found = Front\Templates::overrides();
+		$parts = array();
+		foreach ( $found as $name => $where ) {
+			$parts[] = $name . ' (' . $where . ')';
+		}
+		return array() === $parts ? 'none' : implode( ', ', $parts );
 	}
 
 	/**

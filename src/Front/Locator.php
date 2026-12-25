@@ -9,6 +9,7 @@ namespace Performant\DealerLocator\Front;
 
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
+use Performant\DealerLocator\CustomFields;
 use Performant\DealerLocator\Dataset;
 
 /**
@@ -133,7 +134,8 @@ final class Locator {
 		$html .= self::form( $id, $config, $labels, self::categories( (array) ( $data['categories'] ?? array() ), $limit ) );
 		$html .= '<div class="perfdealer-map" hidden></div>';
 		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
-		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels, (array) ( $data['custom_fields'] ?? array() ) ) . '</noscript>';
+		$html .= '<template class="perfdealer-result-template">' . Templates::render( 'result.php', array( 'id' => 0, 'name' => '' ), $labels ) . '</template>'; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels ) . '</noscript>';
 		return $html . '</div>';
 	}
 
@@ -143,7 +145,7 @@ final class Locator {
 	 * @param array<string,mixed>  $week   Day key => intervals.
 	 * @param array<string,string> $labels Labels.
 	 */
-	private static function week_table( array $week, array $labels ): string {
+	public static function week_table( array $week, array $labels ): string {
 		global $wp_locale;
 		$names = array( 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6, 'sun' => 0 ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 		$html  = '<details class="perfdealer-hours"><summary>' . esc_html( $labels['hours_title'] ) . '</summary><table><tbody>';
@@ -247,41 +249,20 @@ final class Locator {
 	}
 
 	/**
-	 * The dealer list for visitors without JavaScript: by name, 100 at most; image first, fax and description after the phone (F9).
+	 * The dealer list for visitors without JavaScript: by name, 100 at most, each through the result template (F16).
 	 *
-	 * @param array<int,array<string,mixed>>  $dealers   Dealers.
-	 * @param array<string,string>            $countries Code => name.
-	 * @param array<string,string>            $labels    Labels.
-	 * @param array<int,array<string,string>> $defs      The custom field definitions.
+	 * @param array<int,array<string,mixed>> $dealers   Dealers.
+	 * @param array<string,string>           $countries Code => name.
+	 * @param array<string,string>           $labels    Labels.
 	 */
-	private static function list( array $dealers, array $countries, array $labels, array $defs = array() ): string {
+	private static function list( array $dealers, array $countries, array $labels ): string {
 		$html = '<ul class="perfdealer-list">';
 		foreach ( array_slice( $dealers, 0, self::MAX_LIST ) as $dealer ) {
-			$html .= '<li>' . self::image( $dealer ) . '<strong>' . esc_html( (string) $dealer['name'] ) . '</strong>';
-			foreach ( array( 'address1', 'address2' ) as $key ) {
-				$html .= isset( $dealer[ $key ] ) ? '<br>' . esc_html( (string) $dealer[ $key ] ) : '';
-			}
-			$place = trim( implode( ' ', array_filter( array( $dealer['city'] ?? '', $dealer['region'] ?? '', $dealer['postcode'] ?? '' ) ) ) );
-			$html .= '' !== $place ? '<br>' . esc_html( $place ) : '';
 			if ( isset( $dealer['country'] ) ) {
-				$name  = $countries[ $dealer['country'] ] ?? Countries::name( (string) $dealer['country'] );
-				$html .= '<br>' . esc_html( '' !== $name ? $name : (string) $dealer['country'] );
+				$name                   = $countries[ $dealer['country'] ] ?? Countries::name( (string) $dealer['country'] );
+				$dealer['country_name'] = '' !== $name ? $name : (string) $dealer['country'];
 			}
-			if ( isset( $dealer['phone'] ) ) {
-				$html .= '<br><a href="' . esc_url( 'tel:' . preg_replace( '/[^0-9+]/', '', (string) $dealer['phone'] ) ) . '">' . esc_html( (string) $dealer['phone'] ) . '</a>';
-			}
-			$html .= isset( $dealer['fax'] ) ? '<br>' . esc_html( sprintf( $labels['fax'], (string) $dealer['fax'] ) ) : '';
-			$html .= isset( $dealer['description'] ) ? '<br><span class="perfdealer-description">' . nl2br( esc_html( (string) $dealer['description'] ) ) . '</span>' : '';
-			$html .= self::custom_lines( $dealer, $defs );
-			if ( isset( $dealer['email'] ) ) {
-				$html .= '<br><a href="' . esc_url( 'mailto:' . $dealer['email'] ) . '">' . esc_html( (string) $dealer['email'] ) . '</a>';
-			}
-			if ( isset( $dealer['website'] ) ) {
-				$html .= '<br><a href="' . esc_url( (string) $dealer['website'] ) . '">' . esc_html( (string) $dealer['website'] ) . '</a>';
-			}
-			$html .= isset( $dealer['hours_week'] ) ? self::week_table( (array) $dealer['hours_week'], $labels ) : '';
-			$html .= isset( $dealer['hours'] ) ? '<br>' . nl2br( esc_html( (string) $dealer['hours'] ) ) : '';
-			$html .= '</li>';
+			$html .= '<li>' . Templates::render( 'result.php', $dealer, $labels ) . '</li>';
 		}
 		return $html . '</ul>';
 	}
@@ -289,12 +270,11 @@ final class Locator {
 	/**
 	 * "Label: value" lines for the dealer's custom fields, in definition order; a link shows the label as its text (F11).
 	 *
-	 * @param array<string,mixed>             $dealer Public record.
-	 * @param array<int,array<string,string>> $defs   Definitions.
+	 * @param array<string,mixed> $dealer Public record.
 	 */
-	private static function custom_lines( array $dealer, array $defs ): string {
+	public static function custom_lines( array $dealer ): string {
 		$html = '';
-		foreach ( $defs as $def ) {
+		foreach ( CustomFields::all() as $def ) {
 			$value = $dealer['custom'][ $def['key'] ] ?? '';
 			if ( '' === $value ) {
 				continue;
@@ -307,19 +287,6 @@ final class Locator {
 			}
 		}
 		return $html;
-	}
-
-	/**
-	 * A dealer's image for the list, or nothing (SPEC F9).
-	 *
-	 * @param array<string,mixed> $dealer Public record.
-	 */
-	private static function image( array $dealer ): string {
-		$url = isset( $dealer['image'] ) ? esc_url( (string) $dealer['image'], array( 'http', 'https' ) ) : '';
-		if ( '' === $url ) {
-			return '';
-		}
-		return '<img class="perfdealer-image" src="' . $url . '" alt="' . esc_attr( (string) ( $dealer['image_alt'] ?? '' ) ) . '" loading="lazy">';
 	}
 
 	/**

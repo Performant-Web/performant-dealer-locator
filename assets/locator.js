@@ -340,67 +340,100 @@ function customLines( d, data ) {
 	return lines;
 }
 
-function renderDealer( item, config, data ) {
+// What each key of the result template holds for one result: the entry's own keys, plus the derived ones (F16).
+function resultValues( item, config, data ) {
 	const d = item.dealer;
 	const lang = document.documentElement.lang;
 	const hours = window.perfdealerHours;
-	const badge = hours && hours.badge( d, Date.now(), config.labels, lang );
-	const table = hours && hours.details( d, Date.now(), config.labels, lang );
-	const li = el( 'li', '', { 'data-id': d.id } );
-	const place = placeLine( d );
-	const image = safeUrl( d.image || '' );
-	if ( image ) {
-		li.appendChild(
-			el( 'img', '', {
-				src: image,
-				alt: d.image_alt || '',
-				loading: 'lazy',
-				class: 'perfdealer-image',
-			} )
-		);
+	return {
+		...d,
+		website: safeUrl( d.website || '' ),
+		country_name: d.country
+			? ( data.countries || {} )[ d.country ] || d.country
+			: '',
+		place: placeLine( d ),
+		distance:
+			item.distance !== null
+				? formatDistance( item.distance, config.unit, lang )
+				: '',
+		fax_line: d.fax ? faxLine( config.labels, d.fax ) : '',
+		image: safeUrl( d.image || '' ),
+		custom: customLines( d, data ),
+		hours_state: hours
+			? hours.badge( d, Date.now(), config.labels, lang )
+			: null,
+		hours_table: hours
+			? hours.details( d, Date.now(), config.labels, lang )
+			: null,
+		directions: isLocated( d ) ? directionsUrl( config.directions, d ) : '',
+	};
+}
+
+function isEmpty( value ) {
+	return (
+		value === null ||
+		value === undefined ||
+		value === false ||
+		value === '' ||
+		( Array.isArray( value ) && ! value.length )
+	);
+}
+
+// The href for each data-perfdealer-link kind; `page` is reserved for dealer pages and left alone.
+function linkHref( kind, values ) {
+	const known = {
+		phone: values.phone && 'tel:' + values.phone.replace( /[^0-9+]/g, '' ),
+		email: values.email && 'mailto:' + values.email,
+		website: values.website,
+		directions: values.directions,
+	};
+	return known[ kind ] || '';
+}
+
+function fillNode( node, value, d ) {
+	if ( Array.isArray( value ) ) {
+		node.replaceChildren();
+		value.forEach( ( nodes ) => {
+			node.appendChild( el( 'br' ) );
+			nodes.forEach( ( child ) => node.appendChild( child ) );
+		} );
+	} else if ( value && typeof value === 'object' && value.nodeType ) {
+		node.replaceChildren( value );
+	} else if ( node.tagName === 'IMG' ) {
+		node.setAttribute( 'src', value );
+		node.setAttribute( 'alt', d.image_alt || '' );
+	} else if ( typeof value !== 'object' ) {
+		node.textContent = String( value );
 	}
-	const lines = [
-		badge
-			? [ el( 'strong', d.name ), document.createTextNode( ' ' ), badge ]
-			: [ el( 'strong', d.name ) ],
-		d.address1 && [ document.createTextNode( d.address1 ) ],
-		d.address2 && [ document.createTextNode( d.address2 ) ],
-		place && [ document.createTextNode( place ) ],
-		d.country && [
-			document.createTextNode(
-				( data.countries || {} )[ d.country ] || d.country
-			),
-		],
-		item.distance !== null && [
-			el( 'span', formatDistance( item.distance, config.unit, lang ), {
-				class: 'perfdealer-distance',
-			} ),
-		],
-		d.phone && [
-			link( 'tel:' + d.phone.replace( /[^0-9+]/g, '' ), d.phone ),
-		],
-		d.fax && [ document.createTextNode( faxLine( config.labels, d.fax ) ) ],
-		d.description && [
-			el( 'span', d.description, { class: 'perfdealer-description' } ),
-		],
-		...customLines( d, data ),
-		d.email && [ link( 'mailto:' + d.email, d.email ) ],
-		d.website &&
-			safeUrl( d.website ) && [ link( safeUrl( d.website ), d.website ) ],
-		table && [ table ],
-		d.hours && [ document.createTextNode( d.hours ) ],
-		isLocated( d ) && [
-			link(
-				directionsUrl( config.directions, d ),
-				config.labels.directions
-			),
-		],
-	].filter( Boolean );
-	lines.forEach( ( nodes, i ) => {
-		if ( i ) {
-			li.appendChild( el( 'br' ) );
+}
+
+// One result: the page's <template> cloned and filled. Text is set as text, never as HTML.
+function renderDealer( item, config, data, template ) {
+	const d = item.dealer;
+	const values = resultValues( item, config, data );
+	const li = el( 'li', '', { 'data-id': d.id } );
+	li.appendChild( template.content.cloneNode( true ) );
+	li.querySelectorAll( '[data-perfdealer-if]' ).forEach( ( node ) => {
+		node.hidden = isEmpty(
+			values[ node.getAttribute( 'data-perfdealer-if' ) ]
+		);
+	} );
+	li.querySelectorAll( '[data-perfdealer]' ).forEach( ( node ) => {
+		const value = values[ node.getAttribute( 'data-perfdealer' ) ];
+		if ( ! isEmpty( value ) ) {
+			fillNode( node, value, d );
 		}
-		nodes.forEach( ( node ) => li.appendChild( node ) );
+	} );
+	li.querySelectorAll( '[data-perfdealer-link]' ).forEach( ( node ) => {
+		const kind = node.getAttribute( 'data-perfdealer-link' );
+		if ( kind !== 'page' ) {
+			const href = linkHref( kind, values );
+			if ( href ) {
+				node.setAttribute( 'href', href );
+			} else {
+				node.removeAttribute( 'href' );
+			}
+		}
 	} );
 	return li;
 }
@@ -453,6 +486,9 @@ function init( root ) {
 		return;
 	}
 	const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) );
+	const resultTpl = root.querySelector(
+		'template.perfdealer-result-template'
+	);
 	const text = ( template, ...values ) =>
 		values.reduce(
 			( out, value, i ) =>
@@ -635,7 +671,7 @@ function init( root ) {
 		}
 		const list = el( 'ol', '', { class: 'perfdealer-list' } );
 		shown.forEach( ( item ) =>
-			list.appendChild( renderDealer( item, config, data ) )
+			list.appendChild( renderDealer( item, config, data, resultTpl ) )
 		);
 		nodes.push( list );
 		if ( result.total > shown.length ) {
