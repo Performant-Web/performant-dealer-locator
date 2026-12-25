@@ -303,4 +303,21 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertFalse( Dataset::is_paused() );
 		$this->assertTrue( Jobs::is_running( 'dataset' ) );
 	}
+
+	public function test_custom_columns_import_clear_and_the_dry_run_ignores_unknown_ones(): void {
+		\Performant\DealerLocator\CustomFields::save( array( array( 'label' => 'Brands', 'type' => 'text' ) ) );
+		$path = $this->file( "key,name,custom_brands,custom_unknown\nk1,Acme,\"Acme, Bolt\",x\n" );
+		$map  = \Performant\DealerLocator\Import\Mapper::detect( array( 'key', 'name', 'custom_brands', 'custom_unknown' ) );
+		$this->assertTrue( Runner::start_dry_run( $path, $map ) );
+		$this->drive();
+		$messages = wp_list_pluck( Runner::report()['warning_rows'], 'message' );
+		$this->assertContains( "Column 'custom_unknown' was ignored: no custom field has the key 'unknown'.", $messages );
+		$this->assertTrue( Runner::start_run( $path, false ) );
+		$this->drive();
+		$id = $this->by_key( 'k1' );
+		$this->assertSame( 'Acme, Bolt', get_post_meta( $id, '_perfdealer_cf_brands', true ) );
+		$clear = $this->file( "key,name,custom_brands\nk1,Acme,-\n" );
+		$this->dry_and_run( $clear, array( 'key', 'name', 'custom_brands' ) );
+		$this->assertSame( '', get_post_meta( $id, '_perfdealer_cf_brands', true ) );
+	}
 }

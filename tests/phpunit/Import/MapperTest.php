@@ -126,4 +126,23 @@ class MapperTest extends WP_UnitTestCase {
 		$this->assertNull( $this->row( array( 'name' => 'A', 'fax' => '-' ) )['fields']['fax'] );
 		$this->assertSame( array( 'fax', 'show_fax', 'description', null ), Mapper::detect( array( 'Fax', 'Show fax', 'Description', 'Image' ) ) );
 	}
+
+	public function test_custom_columns_map_clean_and_clear(): void {
+		\Performant\DealerLocator\CustomFields::save(
+			array(
+				array( 'label' => 'Brands', 'type' => 'text' ),
+				array( 'label' => 'Catalogue', 'type' => 'link' ),
+			)
+		);
+		$map = Mapper::detect( array( 'Name', 'Custom Brands', 'custom_catalogue', 'custom_unknown' ) );
+		$this->assertSame( array( 'name', 'custom_brands', 'custom_catalogue', null ), $map );
+		$this->assertTrue( Mapper::validate_mapping( $map ) );
+		$row = Mapper::row( array( 'A', str_repeat( 'x', 250 ), 'javascript:x' ), $map );
+		$this->assertSame( 200, strlen( $row['fields']['custom_brands'] ) );
+		$this->assertArrayNotHasKey( 'custom_catalogue', $row['fields'] );
+		$this->assertCount( 2, $row['warnings'] );
+		$row = Mapper::row( array( 'A', '-', 'https://example.com' ), $map );
+		$this->assertNull( $row['fields']['custom_brands'] );
+		$this->assertSame( 'https://example.com', $row['fields']['custom_catalogue'] );
+	}
 }

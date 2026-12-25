@@ -224,4 +224,18 @@ class ExportTest extends WP_UnitTestCase {
 		$this->assertSame( 202, $response->get_status() );
 		$this->assertSame( 409, rest_do_request( new WP_REST_Request( 'POST', '/performant-dealers/v1/export' ) )->get_status() );
 	}
+
+	public function test_custom_columns_export_after_description_and_reimport_unchanged(): void {
+		\Performant\DealerLocator\CustomFields::save( array( array( 'label' => 'Brands', 'type' => 'text' ) ) );
+		$this->dealer( 'Acme', array( 'cf_brands' => 'Acme, Bolt' ) );
+		$path = $this->export();
+		$rows = $this->rows( $path );
+		$col  = array_search( 'custom_brands', $rows[0], true );
+		$this->assertSame( array_search( 'description', $rows[0], true ) + 1, $col );
+		$this->assertSame( 'private_email', $rows[0][ $col + 1 ] );
+		$this->assertSame( 'Acme, Bolt', $rows[1][ $col ] );
+		$this->assertTrue( Runner::start_dry_run( $path, Mapper::detect( $rows[0] ) ) );
+		$this->drive( 'import' );
+		$this->assertSame( 1, Runner::report()['unchanged'] );
+	}
 }

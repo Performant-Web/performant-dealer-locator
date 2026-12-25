@@ -10,7 +10,7 @@ namespace Performant\DealerLocator;
 use WP_Error;
 
 /**
- * The definitions live in the option perfdealer_fields, in display order. Values come in the next issue.
+ * The definitions live in the option perfdealer_fields, in display order. A value is post meta `_perfdealer_cf_<key>`.
  */
 final class CustomFields {
 
@@ -19,6 +19,108 @@ final class CustomFields {
 	public const KEY_MAX   = 30;
 	public const LABEL_MAX = 50;
 	public const TEXT_MAX  = 200;
+
+	public const META_PREFIX = '_perfdealer_cf_';
+
+	/**
+	 * Register the value meta of every defined field (not in REST).
+	 */
+	public static function init(): void {
+		add_action( 'init', array( self::class, 'register_meta' ) );
+	}
+
+	/**
+	 * One registered post meta per defined key, sanitised for its type. The definitions are read once (get_option caches).
+	 */
+	public static function register_meta(): void {
+		foreach ( self::all() as $field ) {
+			$type = (string) $field['type'];
+			register_post_meta(
+				'perfdealer',
+				self::META_PREFIX . $field['key'],
+				array(
+					'type'              => 'string',
+					'single'            => true,
+					'show_in_rest'      => false,
+					'sanitize_callback' => static function ( $value ) use ( $type ) {
+						$clean = self::sanitize( $type, $value );
+						return is_wp_error( $clean ) ? '' : $clean;
+					},
+				)
+			);
+		}
+	}
+
+	/**
+	 * The definition for a key, or null.
+	 *
+	 * @param string $key Key.
+	 * @return array{key:string,label:string,type:string}|null
+	 */
+	public static function find( string $key ): ?array {
+		foreach ( self::all() as $field ) {
+			if ( $field['key'] === $key ) {
+				return $field;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A dealer's stored value for a key.
+	 *
+	 * @param int    $post_id Dealer.
+	 * @param string $key     Key.
+	 */
+	public static function value( int $post_id, string $key ): string {
+		return (string) get_post_meta( $post_id, self::META_PREFIX . $key, true );
+	}
+
+	/**
+	 * Save one value: empty deletes. A bad link keeps the old value and returns the error.
+	 *
+	 * @param int    $post_id Dealer.
+	 * @param string $key     A defined key.
+	 * @param mixed  $value   Posted value.
+	 * @return true|WP_Error
+	 */
+	public static function save_value( int $post_id, string $key, $value ) {
+		$field = self::find( $key );
+		if ( null === $field || $post_id < 1 ) {
+			return true;
+		}
+		if ( '' === trim( is_scalar( $value ) ? (string) $value : '' ) ) {
+			delete_post_meta( $post_id, self::META_PREFIX . $key );
+			return true;
+		}
+		$clean = self::sanitize( $field['type'], $value );
+		if ( is_wp_error( $clean ) ) {
+			return $clean;
+		}
+		if ( '' === $clean ) {
+			delete_post_meta( $post_id, self::META_PREFIX . $key );
+		} else {
+			update_post_meta( $post_id, self::META_PREFIX . $key, $clean );
+		}
+		return true;
+	}
+
+	/**
+	 * A dealer's non-empty values for the defined keys only, in definition order.
+	 *
+	 * @param int $post_id Dealer.
+	 * @return array<string,string>
+	 */
+	public static function public_values( int $post_id ): array {
+		$out = array();
+		foreach ( self::all() as $field ) {
+			$value = self::value( $post_id, $field['key'] );
+			if ( '' !== $value ) {
+				$out[ $field['key'] ] = $value;
+			}
+		}
+		return $out;
+	}
 
 	/**
 	 * The definitions, in order.

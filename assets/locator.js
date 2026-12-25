@@ -297,6 +297,25 @@ function safeUrl( url ) {
 	return /^https?:\/\//i.test( url ) ? url : '';
 }
 
+// "Label: value" per defined custom field the dealer has; a link shows the label as its text (F11).
+function customLines( d, data ) {
+	const lines = [];
+	( data.custom_fields || [] ).forEach( ( def ) => {
+		const value = ( d.custom || {} )[ def.key ];
+		if ( ! value ) {
+			return;
+		}
+		if ( def.type === 'link' ) {
+			if ( safeUrl( value ) ) {
+				lines.push( [ link( safeUrl( value ), def.label ) ] );
+			}
+			return;
+		}
+		lines.push( [ document.createTextNode( def.label + ': ' + value ) ] );
+	} );
+	return lines;
+}
+
 function renderDealer( item, config, data ) {
 	const d = item.dealer;
 	const lang = document.documentElement.lang;
@@ -335,6 +354,7 @@ function renderDealer( item, config, data ) {
 		d.description && [
 			el( 'span', d.description, { class: 'perfdealer-description' } ),
 		],
+		...customLines( d, data ),
 		d.email && [ link( 'mailto:' + d.email, d.email ) ],
 		d.website &&
 			safeUrl( d.website ) && [ link( safeUrl( d.website ), d.website ) ],

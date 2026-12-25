@@ -5,6 +5,8 @@
  * @package Performant\DealerLocator
  */
 
+// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
 namespace Performant\DealerLocator\Tests\Front;
 
 use Performant\DealerLocator\Dataset;
@@ -292,5 +294,18 @@ class LocatorTest extends WP_UnitTestCase {
 			$this->assertNotSame( '', $config['labels'][ $key ] );
 		}
 		$this->assertStringContainsString( '<div class="perfdealer-map" hidden></div>', $html );
+	}
+
+	public function test_noscript_list_prints_custom_fields_after_the_description(): void {
+		\Performant\DealerLocator\CustomFields::save(
+			array(
+				array( 'label' => 'Brands', 'type' => 'text' ),
+				array( 'label' => 'Catalogue', 'type' => 'link' ),
+			)
+		);
+		$dealer = $this->dealer( 'Acme', array( 'description' => 'Open late', 'cf_brands' => 'Acme, Bolt', 'cf_catalogue' => 'https://example.com/c' ) );
+		Dataset::store( array( $dealer ) );
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '#Open late</span><br><span class="perfdealer-custom">Brands: Acme, Bolt</span><br><a class="perfdealer-custom" href="https://example.com/c">Catalogue</a>#', $html );
 	}
 }

@@ -37,6 +37,7 @@ final class Plugin {
 		add_filter( 'debug_information', array( Status::class, 'debug_information' ) );
 		Core\Jobs::init();
 		Dataset::init();
+		CustomFields::init();
 		Jobs\ImportJob::init();
 		Jobs\ExportJob::init();
 		Jobs\CleanupJob::init();

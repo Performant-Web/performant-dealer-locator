@@ -78,4 +78,27 @@ class CustomFieldsTest extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.com/a', CustomFields::sanitize( 'link', 'https://example.com/a' ) );
 		$this->assertSame( 200, strlen( CustomFields::sanitize( 'text', str_repeat( 'a', 300 ) ) ) );
 	}
+
+	public function test_a_removed_then_added_field_gets_its_values_back_in_the_data(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => 'Dealer' ) );
+		$this->assertTrue( CustomFields::save_value( $id, 'brands', 'Acme, Bolt' ) );
+		$this->assertTrue( CustomFields::save( array() ) );
+		$this->assertSame( array(), CustomFields::public_values( $id ) );
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$this->assertSame( array( 'brands' => 'Acme, Bolt' ), CustomFields::public_values( $id ) );
+		\Performant\DealerLocator\Dataset::store( array( \Performant\DealerLocator\Dataset::dealer( get_post( $id ) ) ) );
+		$data = json_decode( \Performant\DealerLocator\Dataset::get(), true );
+		$this->assertSame( 'Acme, Bolt', $data['dealers'][0]['custom']['brands'] );
+	}
+
+	public function test_save_value_deletes_when_empty_and_rejects_a_bad_link(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Catalogue', '', 'link' ) ) ) );
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer' ) );
+		$this->assertTrue( CustomFields::save_value( $id, 'catalogue', 'https://example.com/c' ) );
+		$this->assertWPError( CustomFields::save_value( $id, 'catalogue', 'javascript:alert(1)' ) );
+		$this->assertSame( 'https://example.com/c', CustomFields::value( $id, 'catalogue' ) );
+		$this->assertTrue( CustomFields::save_value( $id, 'catalogue', '' ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_perfdealer_cf_catalogue' ) );
+	}
 }

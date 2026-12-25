@@ -117,7 +117,7 @@ final class Locator {
 		$html .= self::form( $id, $config, $labels, self::categories( (array) ( $data['categories'] ?? array() ), $limit ) );
 		$html .= '<div class="perfdealer-map" hidden></div>';
 		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
-		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels['fax'] ) . '</noscript>';
+		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels['fax'], (array) ( $data['custom_fields'] ?? array() ) ) . '</noscript>';
 		return $html . '</div>';
 	}
 
@@ -214,11 +214,12 @@ final class Locator {
 	/**
 	 * The dealer list for visitors without JavaScript: by name, 100 at most; image first, fax and description after the phone (F9).
 	 *
-	 * @param array<int,array<string,mixed>> $dealers   Dealers.
-	 * @param array<string,string>           $countries Code => name.
-	 * @param string                         $fax       The fax label, "Fax: %s".
+	 * @param array<int,array<string,mixed>>  $dealers   Dealers.
+	 * @param array<string,string>            $countries Code => name.
+	 * @param string                          $fax       The fax label, "Fax: %s".
+	 * @param array<int,array<string,string>> $defs      The custom field definitions.
 	 */
-	private static function list( array $dealers, array $countries, string $fax ): string {
+	private static function list( array $dealers, array $countries, string $fax, array $defs = array() ): string {
 		$html = '<ul class="perfdealer-list">';
 		foreach ( array_slice( $dealers, 0, self::MAX_LIST ) as $dealer ) {
 			$html .= '<li>' . self::image( $dealer ) . '<strong>' . esc_html( (string) $dealer['name'] ) . '</strong>';
@@ -236,6 +237,7 @@ final class Locator {
 			}
 			$html .= isset( $dealer['fax'] ) ? '<br>' . esc_html( sprintf( $fax, (string) $dealer['fax'] ) ) : '';
 			$html .= isset( $dealer['description'] ) ? '<br><span class="perfdealer-description">' . nl2br( esc_html( (string) $dealer['description'] ) ) . '</span>' : '';
+			$html .= self::custom_lines( $dealer, $defs );
 			if ( isset( $dealer['email'] ) ) {
 				$html .= '<br><a href="' . esc_url( 'mailto:' . $dealer['email'] ) . '">' . esc_html( (string) $dealer['email'] ) . '</a>';
 			}
@@ -246,6 +248,29 @@ final class Locator {
 			$html .= '</li>';
 		}
 		return $html . '</ul>';
+	}
+
+	/**
+	 * "Label: value" lines for the dealer's custom fields, in definition order; a link shows the label as its text (F11).
+	 *
+	 * @param array<string,mixed>             $dealer Public record.
+	 * @param array<int,array<string,string>> $defs   Definitions.
+	 */
+	private static function custom_lines( array $dealer, array $defs ): string {
+		$html = '';
+		foreach ( $defs as $def ) {
+			$value = $dealer['custom'][ $def['key'] ] ?? '';
+			if ( '' === $value ) {
+				continue;
+			}
+			if ( 'link' === $def['type'] ) {
+				$url   = esc_url( (string) $value, array( 'http', 'https' ) );
+				$html .= '' !== $url ? '<br><a class="perfdealer-custom" href="' . $url . '">' . esc_html( $def['label'] ) . '</a>' : '';
+			} else {
+				$html .= '<br><span class="perfdealer-custom">' . esc_html( $def['label'] . ': ' . $value ) . '</span>';
+			}
+		}
+		return $html;
 	}
 
 	/**

@@ -37,6 +37,7 @@ The "Directions" link on a dealer opens openstreetmap.org only when the visitor 
 == Changelog ==
 
 = 0.1.0 =
+* New: custom field values: a "More details" section in the dealer editor, a `custom_<key>` CSV column per field (import and export), and "Label: value" in each result after the description. Link fields show the label as a link.
 * New: CSV import and export carry `fax`, `show_fax` and `description`; the image is never in the CSV. The result, the map popup and the list for visitors without JavaScript show the image at the top, then "Fax: …" and the description after the phone.
 * New: the map: "Show map" loads Leaflet from this site and draws tiles from the tile address with a numbered marker for each located result, popups with Directions, and a "Show on map" button on each located entry. Nothing loads before the visitor asks, unless "Show the map with the page" is on.
 * New: an event log (kept 30 days, at most 1,000 lines, no dealer details) records each import's summary and a job that stopped on errors; the newest lines are in Copy diagnostics. It is kept with "Keep data", like the dealers.
