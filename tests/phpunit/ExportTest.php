@@ -90,8 +90,8 @@ class ExportTest extends WP_UnitTestCase {
 		$this->assertSame( Mapper::FIELDS, $rows[0] );
 		$this->assertCount( 4, $rows );
 		$this->assertSame( array( "d$a", 'mine', "d$c" ), array( $rows[1][0], $rows[2][0], $rows[3][0] ) );
-		$this->assertSame( array( 'p@example.com', 'secret' ), array( $rows[1][20], $rows[1][21] ) );
-		$this->assertSame( 'Ale|Zed', $rows[3][14] );
+		$this->assertSame( array( 'p@example.com', 'secret' ), array( $rows[1][30], $rows[1][31] ) );
+		$this->assertSame( 'Ale|Zed', $rows[3][24] );
 		$this->assertSame( "d$a", get_post_meta( $a, '_perfdealer_key', true ) );
 		$this->assertSame( 3, Export::last()['rows'] );
 		$dir = dirname( $path );
@@ -128,7 +128,7 @@ class ExportTest extends WP_UnitTestCase {
 		$path = $this->export();
 		$rows = $this->rows( $path );
 		$head = array_flip( $rows[0] );
-		$this->assertSame( array( 'show_email', 'fax', 'show_fax', 'description', 'private_email' ), array_slice( $rows[0], 16, 5 ) );
+		$this->assertSame( array( 'show_email', 'fax', 'show_fax', 'description', 'private_email' ), array_slice( $rows[0], 26, 5 ) );
 		$this->assertSame( "'+1 416 555 0199", $rows[1][ $head['fax'] ] );
 		$this->assertSame( '0', $rows[1][ $head['show_fax'] ] );
 		$this->assertSame( "Line one\nLine two", $rows[1][ $head['description'] ] );
@@ -237,5 +237,28 @@ class ExportTest extends WP_UnitTestCase {
 		$this->assertTrue( Runner::start_dry_run( $path, Mapper::detect( $rows[0] ) ) );
 		$this->drive( 'import' );
 		$this->assertSame( 1, Runner::report()['unchanged'] );
+	}
+
+	public function test_hours_columns_export_after_hours_and_reimport_unchanged(): void {
+		$week = array( 'mon' => array( array( '09:00', '12:00' ), array( '13:00', '17:00' ) ), 'fri' => array( array( '22:00', '02:00' ) ) );
+		$id   = $this->dealer( 'Hours Co', array( 'hours' => 'Mon-Fri 9-5', 'tz' => 'America/Toronto', 'closed' => 1 ) );
+		update_post_meta( $id, '_perfdealer_hours_week', $week );
+		update_post_meta( $id, '_perfdealer_hours_special', array( array( 'date' => '2030-12-25', 'closed' => true ), array( 'date' => '2030-12-24', 'intervals' => array( array( '09:00', '12:00' ) ) ) ) );
+		$this->dealer( 'Text Only', array( 'hours' => 'Call us' ) );
+		$path = $this->export();
+		$rows = $this->rows( $path );
+		$at   = array_search( 'hours', $rows[0], true );
+		$want = array( 'timezone', 'temporarily_closed', 'hours_mon', 'hours_tue', 'hours_wed', 'hours_thu', 'hours_fri', 'hours_sat', 'hours_sun', 'hours_special' );
+		$this->assertSame( $want, array_slice( $rows[0], $at + 1, 10 ) );
+		$this->assertSame(
+			array( 'America/Toronto', '1', '09:00-12:00,13:00-17:00', 'closed', 'closed', 'closed', '22:00-02:00', 'closed', 'closed', '2030-12-24=09:00-12:00|2030-12-25=closed' ),
+			array_slice( $rows[1], $at + 1, 10 )
+		);
+		$this->assertSame( array( '', '0', '', '', '', '', '', '', '', '' ), array_slice( $rows[2], $at + 1, 10 ) );
+
+		$this->assertTrue( Runner::start_dry_run( $path, Mapper::detect( $rows[0] ) ) );
+		$this->drive( 'import' );
+		$report = Runner::report();
+		$this->assertSame( array( 2, 0 ), array( $report['unchanged'], $report['warnings'] ) );
 	}
 }

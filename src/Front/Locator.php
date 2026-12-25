@@ -60,6 +60,19 @@ final class Locator {
 			'showOnMap' => __( 'Show on map', 'performant-dealer-locator' ),
 			'mapError' => __( 'The map could not be loaded.', 'performant-dealer-locator' ),
 			'no_js' => __( 'Our dealers', 'performant-dealer-locator' ),
+			'open_now' => __( 'Open now', 'performant-dealer-locator' ),
+			/* translators: %s: closing time, such as 17:00. */
+			'until' => __( 'until %s', 'performant-dealer-locator' ),
+			'closed_now' => __( 'Closed now', 'performant-dealer-locator' ),
+			/* translators: %s: opening time, such as 09:00. */
+			'opens_at' => __( 'opens at %s', 'performant-dealer-locator' ),
+			/* translators: 1: short day name, such as Mon, 2: opening time, such as 09:00. */
+			'opens_day' => __( 'opens %1$s %2$s', 'performant-dealer-locator' ),
+			'closed' => __( 'Closed', 'performant-dealer-locator' ),
+			'temp_closed' => __( 'Temporarily closed', 'performant-dealer-locator' ),
+			'hours_title' => __( 'Opening hours', 'performant-dealer-locator' ),
+			'open_24' => __( 'Open 24 hours', 'performant-dealer-locator' ),
+			'today' => __( 'Today', 'performant-dealer-locator' ),
 		);
 		// phpcs:enable WordPress.Arrays.MultipleStatementAlignment
 		/**
@@ -107,6 +120,7 @@ final class Locator {
 				'leafletCss' => self::asset( 'assets/vendor/leaflet/leaflet.css' ),
 				'mapJs'      => self::asset( 'assets/map.js' ),
 			),
+			'hoursJs'            => self::asset( 'assets/hours.js' ),
 			'tileUrl'            => (string) Settings::get( 'tile_url' ),
 			'tileAttribution'    => (string) Settings::get( 'tile_attribution' ),
 			'tileAttributionUrl' => (string) Settings::get( 'tile_attribution_url' ),
@@ -117,8 +131,27 @@ final class Locator {
 		$html .= self::form( $id, $config, $labels, self::categories( (array) ( $data['categories'] ?? array() ), $limit ) );
 		$html .= '<div class="perfdealer-map" hidden></div>';
 		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
-		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels['fax'], (array) ( $data['custom_fields'] ?? array() ) ) . '</noscript>';
+		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels, (array) ( $data['custom_fields'] ?? array() ) ) . '</noscript>';
 		return $html . '</div>';
+	}
+
+	/**
+	 * The weekly hours table without JavaScript (F10): stored HH:MM, from Monday, no badge.
+	 *
+	 * @param array<string,mixed>  $week   Day key => intervals.
+	 * @param array<string,string> $labels Labels.
+	 */
+	private static function week_table( array $week, array $labels ): string {
+		global $wp_locale;
+		$names = array( 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6, 'sun' => 0 ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$html  = '<details class="perfdealer-hours"><summary>' . esc_html( $labels['hours_title'] ) . '</summary><table><tbody>';
+		foreach ( $names as $day => $index ) {
+			$list  = isset( $week[ $day ] ) && is_array( $week[ $day ] ) ? $week[ $day ] : array();
+			$text  = array() === $list ? $labels['closed'] : implode( ', ', array_map( static fn( $i ) => $i[0] . '–' . $i[1], $list ) );
+			$text  = array( array( '00:00', '24:00' ) ) === $list ? $labels['open_24'] : $text;
+			$html .= '<tr><th scope="row">' . esc_html( $wp_locale->get_weekday_abbrev( $wp_locale->get_weekday( $index ) ) ) . '</th><td>' . esc_html( $text ) . '</td></tr>';
+		}
+		return $html . '</tbody></table></details>';
 	}
 
 	/**
@@ -216,10 +249,10 @@ final class Locator {
 	 *
 	 * @param array<int,array<string,mixed>>  $dealers   Dealers.
 	 * @param array<string,string>            $countries Code => name.
-	 * @param string                          $fax       The fax label, "Fax: %s".
+	 * @param array<string,string>            $labels    Labels.
 	 * @param array<int,array<string,string>> $defs      The custom field definitions.
 	 */
-	private static function list( array $dealers, array $countries, string $fax, array $defs = array() ): string {
+	private static function list( array $dealers, array $countries, array $labels, array $defs = array() ): string {
 		$html = '<ul class="perfdealer-list">';
 		foreach ( array_slice( $dealers, 0, self::MAX_LIST ) as $dealer ) {
 			$html .= '<li>' . self::image( $dealer ) . '<strong>' . esc_html( (string) $dealer['name'] ) . '</strong>';
@@ -235,7 +268,7 @@ final class Locator {
 			if ( isset( $dealer['phone'] ) ) {
 				$html .= '<br><a href="' . esc_url( 'tel:' . preg_replace( '/[^0-9+]/', '', (string) $dealer['phone'] ) ) . '">' . esc_html( (string) $dealer['phone'] ) . '</a>';
 			}
-			$html .= isset( $dealer['fax'] ) ? '<br>' . esc_html( sprintf( $fax, (string) $dealer['fax'] ) ) : '';
+			$html .= isset( $dealer['fax'] ) ? '<br>' . esc_html( sprintf( $labels['fax'], (string) $dealer['fax'] ) ) : '';
 			$html .= isset( $dealer['description'] ) ? '<br><span class="perfdealer-description">' . nl2br( esc_html( (string) $dealer['description'] ) ) . '</span>' : '';
 			$html .= self::custom_lines( $dealer, $defs );
 			if ( isset( $dealer['email'] ) ) {
@@ -244,6 +277,7 @@ final class Locator {
 			if ( isset( $dealer['website'] ) ) {
 				$html .= '<br><a href="' . esc_url( (string) $dealer['website'] ) . '">' . esc_html( (string) $dealer['website'] ) . '</a>';
 			}
+			$html .= isset( $dealer['hours_week'] ) ? self::week_table( (array) $dealer['hours_week'], $labels ) : '';
 			$html .= isset( $dealer['hours'] ) ? '<br>' . nl2br( esc_html( (string) $dealer['hours'] ) ) : '';
 			$html .= '</li>';
 		}

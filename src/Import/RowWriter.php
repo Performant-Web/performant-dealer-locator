@@ -8,6 +8,7 @@
 namespace Performant\DealerLocator\Import;
 
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Hours;
 
 /**
  * Built once per batch: it reads the dealers' keys, names and postcodes in one query.
@@ -15,7 +16,7 @@ use Performant\DealerLocator\DealerType;
 final class RowWriter {
 
 	private const ADDRESS = array( 'address1', 'address2', 'city', 'region', 'postcode', 'country' );
-	private const FLAGS   = array( 'show_phone', 'show_email', 'show_fax' );
+	private const FLAGS   = array( 'show_phone', 'show_email', 'show_fax', 'closed' );
 
 	/**
 	 * Dealer id by lower-cased key.
@@ -111,9 +112,10 @@ final class RowWriter {
 	 * @return array{values:array<string,mixed>,warnings:string[]}
 	 */
 	public function values( array $fields, int $id ): array {
-		$values = array();
-		$input  = array();
-		$rename = array(
+		$warnings = array();
+		$values   = self::hours_values( $fields, $id, $warnings );
+		$input    = array();
+		$rename   = array(
 			'latitude'  => 'lat',
 			'longitude' => 'lng',
 		);
@@ -131,8 +133,7 @@ final class RowWriter {
 				$input[ $meta ] = $value;
 			}
 		}
-		$checked  = DealerType::validate( $input, $id );
-		$warnings = array();
+		$checked = DealerType::validate( $input, $id );
 		foreach ( $checked['errors'] as $meta => $message ) {
 			$name       = array_flip( $rename )[ $meta ] ?? $meta;
 			$warnings[] = sprintf( '%1$s: %2$s, so it was skipped.', $name, $message );
@@ -141,6 +142,49 @@ final class RowWriter {
 			'values'   => array_merge( $values, $checked['clean'] ),
 			'warnings' => $warnings,
 		);
+	}
+
+	/**
+	 * Take the F10 columns out of the fields: the days merge into the stored week, which is checked whole.
+	 *
+	 * @param array<string,mixed> $fields   Mapper fields, changed.
+	 * @param int                 $id       Matched dealer, 0 for a new one.
+	 * @param string[]            $warnings Warnings, added to.
+	 * @return array<string,mixed> Meta name (hours_week, hours_special, tz, closed) => value; null clears.
+	 */
+	private static function hours_values( array &$fields, int $id, array &$warnings ): array {
+		$values = array();
+		$week   = $id ? Hours::decode( get_post_meta( $id, '_perfdealer_hours_week', true ) ) : array();
+		$days   = false;
+		foreach ( Hours::DAYS as $day ) {
+			if ( array_key_exists( 'hours_' . $day, $fields ) ) {
+				$week[ $day ] = (array) $fields[ 'hours_' . $day ];
+				$days         = true;
+				unset( $fields[ 'hours_' . $day ] );
+			}
+		}
+		if ( $days ) {
+			$checked = Hours::validate_week( $week );
+			if ( is_wp_error( $checked ) ) {
+				$warnings[] = sprintf( '%1$s, so it was skipped.', $checked->get_error_message() );
+			} else {
+				$values['hours_week'] = array() === $checked ? null : (string) wp_json_encode( $checked );
+			}
+		}
+		if ( array_key_exists( 'hours_special', $fields ) ) {
+			$values['hours_special'] = empty( $fields['hours_special'] ) ? null : (string) wp_json_encode( $fields['hours_special'] );
+		}
+		$rename = array(
+			'timezone'           => 'tz',
+			'temporarily_closed' => 'closed',
+		);
+		foreach ( $rename as $column => $meta ) {
+			if ( array_key_exists( $column, $fields ) ) {
+				$values[ $meta ] = '' === $fields[ $column ] ? null : $fields[ $column ];
+			}
+		}
+		unset( $fields['hours_special'], $fields['timezone'], $fields['temporarily_closed'] );
+		return $values;
 	}
 
 	/**

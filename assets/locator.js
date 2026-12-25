@@ -319,6 +319,9 @@ function customLines( d, data ) {
 function renderDealer( item, config, data ) {
 	const d = item.dealer;
 	const lang = document.documentElement.lang;
+	const hours = window.perfdealerHours;
+	const badge = hours && hours.badge( d, Date.now(), config.labels, lang );
+	const table = hours && hours.details( d, Date.now(), config.labels, lang );
 	const li = el( 'li', '', { 'data-id': d.id } );
 	const place = placeLine( d );
 	const image = safeUrl( d.image || '' );
@@ -333,7 +336,9 @@ function renderDealer( item, config, data ) {
 		);
 	}
 	const lines = [
-		[ el( 'strong', d.name ) ],
+		badge
+			? [ el( 'strong', d.name ), document.createTextNode( ' ' ), badge ]
+			: [ el( 'strong', d.name ) ],
 		d.address1 && [ document.createTextNode( d.address1 ) ],
 		d.address2 && [ document.createTextNode( d.address2 ) ],
 		place && [ document.createTextNode( place ) ],
@@ -358,6 +363,7 @@ function renderDealer( item, config, data ) {
 		d.email && [ link( 'mailto:' + d.email, d.email ) ],
 		d.website &&
 			safeUrl( d.website ) && [ link( safeUrl( d.website ), d.website ) ],
+		table && [ table ],
 		d.hours && [ document.createTextNode( d.hours ) ],
 		isLocated( d ) && [
 			link(
@@ -376,6 +382,7 @@ function renderDealer( item, config, data ) {
 }
 
 let mapPromise = null;
+let hoursPromise = null;
 
 function loadScript( src ) {
 	return new Promise( ( resolve, reject ) => {
@@ -404,6 +411,15 @@ function loadMap( urls ) {
 			} );
 	}
 	return mapPromise;
+}
+
+// hours.js, once per page, only when some dealer has weekly hours; results show without it if it fails.
+function loadHours( data, url ) {
+	if ( ! ( data.dealers || [] ).some( ( d ) => d.hours_week ) || ! url ) {
+		return Promise.resolve();
+	}
+	hoursPromise = hoursPromise || loadScript( url ).catch( () => {} );
+	return hoursPromise;
 }
 
 function init( root ) {
@@ -646,7 +662,10 @@ function init( root ) {
 		const here = action === 'locate' ? position() : Promise.resolve( null );
 		Promise.all( [
 			loadData( config.endpoint ).then(
-				( data ) => ( { data } ),
+				( data ) =>
+					loadHours( data, config.hoursJs ).then( () => ( {
+						data,
+					} ) ),
 				() => ( { data: null } )
 			),
 			here,
