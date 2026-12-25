@@ -141,3 +141,34 @@ test( 'before a search the map gets the first 500 located dealers by name, unnum
 	assert.equal( out[ 0 ].name, 'Dealer 000' );
 	assert.ok( out.every( ( d ) => d.number === null ) );
 } );
+
+const tagged = [
+	{ id: 11, name: 'A Red', city: 'Toronto', postcode: 'M5V 1A1', lat: 43.64, lng: -79.39, categories: [ 1 ] },
+	{ id: 12, name: 'B Blue', city: 'Toronto', postcode: 'M4C 1A1', lat: 43.69, lng: -79.32, categories: [ 2 ] },
+	{ id: 13, name: 'C Both', city: 'Toronto', postcode: 'M5V 2T6', lat: 43.65, lng: -79.38, categories: [ 1, 2 ] },
+];
+const tbase = { ...base, dealers: tagged, query: '' };
+
+test( 'F12: all keeps dealers in every ticked category, any in at least one', () => {
+	assert.deepEqual( names( search( { ...tbase, ticked: [ 1, 2 ], match: 'all' } ) ), [ 'C Both' ] );
+	assert.deepEqual( names( search( { ...tbase, ticked: [ 1, 2 ], match: 'any' } ) ), [ 'A Red', 'B Blue', 'C Both' ] );
+	assert.deepEqual( names( search( { ...tbase, ticked: [ 1 ], match: 'all' } ) ), [ 'A Red', 'C Both' ] );
+	assert.equal( search( { ...tbase, match: 'all' } ).items.length, 3 );
+} );
+
+test( 'F12: the block limit is any, the ticks are all', () => {
+	assert.deepEqual( names( search( { ...tbase, limit: [ 1 ], ticked: [ 2 ], match: 'all' } ) ), [ 'C Both' ] );
+} );
+
+test( 'F12: all with two ticked and no dealer in both says noneAll', () => {
+	const r = search( { ...tbase, dealers: tagged.slice( 0, 2 ), ticked: [ 1, 2 ], match: 'all' } );
+	assert.equal( r.noneAll, true );
+	assert.equal( r.found, false );
+	assert.notEqual( search( { ...tbase, dealers: tagged.slice( 0, 2 ), ticked: [ 1 ], match: 'all' } ).noneAll, true );
+} );
+
+test( 'F12: a postcode origin comes from the filtered dealers only', () => {
+	const r = search( { ...tbase, query: 'm5v', ticked: [ 1, 2 ], match: 'all' } );
+	assert.deepEqual( names( r ), [ 'C Both' ] );
+	assert.ok( Math.abs( r.items[ 0 ].distance ) < 0.001 );
+} );

@@ -54,6 +54,18 @@
 								props.setAttributes( { showMap: v || undefined } );
 							},
 						} ),
+						el( C.SelectControl, {
+							label: __( 'Ticked categories', domain ),
+							value: attrs.categoryMatch || '',
+							options: [
+								{ label: __( 'Site default', domain ), value: '' },
+								{ label: __( 'Any', domain ), value: 'any' },
+								{ label: __( 'All', domain ), value: 'all' },
+							],
+							onChange: function ( v ) {
+								props.setAttributes( { categoryMatch: v || undefined } );
+							},
+						} ),
 						data.categories.length
 							? el(
 									C.BaseControl,

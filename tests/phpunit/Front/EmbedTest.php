@@ -8,6 +8,7 @@
 namespace Performant\DealerLocator\Tests\Front;
 
 use Performant\DealerLocator\Dataset;
+use Performant\DealerLocator\Front\Embed;
 use WP_UnitTestCase;
 
 /**
@@ -111,5 +112,15 @@ class EmbedTest extends WP_UnitTestCase {
 		}
 		$source = (string) file_get_contents( PERFDEALER_DIR . '/assets/map.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$this->assertLessThanOrEqual( 6 * 1024, strlen( (string) gzencode( $source, 9 ) ) );
+	}
+
+	public function test_category_match_attribute_overrides_the_setting_and_a_bad_value_falls_back(): void {
+		$this->assertSame( 'any', Embed::clean( array() )['category_match'] );
+		$this->assertSame( 'all', Embed::clean( array( 'category_match' => 'all' ) )['category_match'] );
+		$this->assertSame( 'all', Embed::clean( array( 'categoryMatch' => 'all' ) )['category_match'] );
+		$this->assertSame( 'any', Embed::clean( array( 'category_match' => 'some' ) )['category_match'] );
+		\Performant\DealerLocator\Core\Settings::save( array( 'category_match' => 'all' ) );
+		$this->assertSame( 'all', Embed::clean( array( 'category_match' => 'some' ) )['category_match'] );
+		$this->assertSame( 'any', Embed::clean( array( 'category_match' => 'any' ) )['category_match'] );
 	}
 }

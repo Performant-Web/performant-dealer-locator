@@ -32,6 +32,12 @@ return array(
 		'max'     => 100,
 		'message' => __( 'Results shown must be between 10 and 100.', 'performant-dealer-locator' ),
 	),
+	'category_match'       => array(
+		'type'    => 'enum',
+		'default' => 'any',
+		'choices' => array( 'any', 'all' ),
+		'message' => __( 'Choose any or all.', 'performant-dealer-locator' ),
+	),
 	'map_with_page'        => array(
 		'type'    => 'bool',
 		'default' => false,

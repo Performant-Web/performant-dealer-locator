@@ -414,10 +414,10 @@ Times use the visitor's locale (24-hour clock) and short day names. The badge is
 - [x] Given a subscriber, then the Fields tab and `POST /fields` answer 403.
 
 **F12 Any or all categories.** Code: `assets/locator.js` (rule), `Front\Locator` (the option), `Front\Embed` (the attribute). New setting `category_match` (`any`, the default and v0.1's behaviour, or `all`) on the Display tab; the block and shortcode take `category_match` to override it (F7). With `all`, a dealer passes the ticked categories only when it is in every one of them. The block's own `categories` limit stays "any of these": it decides which dealers can be found at all, and `category_match` applies to what the visitor ticks inside that set. With nothing ticked, no filter. If `all` and two or more are ticked and no dealer is in all of them, the results region says "No dealer is in all of the ticked categories." instead of the "No dealer found" line.
-- [ ] Given dealers A (red), B (blue), C (red and blue) and `all` with red and blue ticked, then only C is listed; with `any`, A, B and C.
-- [ ] Given the default settings after an upgrade, then `any` applies and v0.1's tests pass unchanged.
-- [ ] Given `all` and the "all ticked categories" empty state, then that text is shown, and a postcode search's origin is computed from the filtered dealers only.
-- [ ] Given the shortcode with `category_match="all"` while the setting is `any`, then `all` applies on that page.
+- [x] Given dealers A (red), B (blue), C (red and blue) and `all` with red and blue ticked, then only C is listed; with `any`, A, B and C.
+- [x] Given the default settings after an upgrade, then `any` applies and v0.1's tests pass unchanged.
+- [x] Given `all` and the "all ticked categories" empty state, then that text is shown, and a postcode search's origin is computed from the filtered dealers only.
+- [x] Given the shortcode with `category_match="all"` while the setting is `any`, then `all` applies on that page.
 
 **F13 Markers: colours, images, clusters.** Code: `Admin\CategoryMarker` (the fields on the category's own edit screen), `Dataset` (the category's `color`, `text` and `icon`), `assets/map.js`, `assets/cluster.js`. Each category has two optional term meta values: `perfdealer_color` (one of eight swatches, a fixed list that `perfdealer_marker_colors` may change; no free colour input, so the number's text colour, black or white, is chosen by us for contrast) and `perfdealer_icon` (the id of an image in the Media Library, shown at 32 pixels high). A dealer's marker uses the first of its categories, by term id, that has an icon, else the first that has a colour, else the default marker; the number stays on top in a badge. The public data's `categories` entries gain `color`, `text` and `icon` (the image's URL on the site's own host) when set.
 
