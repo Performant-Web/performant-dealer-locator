@@ -423,8 +423,8 @@ Times use the visitor's locale (24-hour clock) and short day names. The badge is
 
 *Clusters.* New setting `clusters` (on by default; Display tab). `cluster.js` is loaded with `map.js` when the setting is on and more than 50 markers are to be drawn. It groups markers whose pins are within 60 pixels of each other at the current zoom, on a simple grid, draws a cluster as a circle with the count, and on press or Enter zooms to the cluster's bounds. A cluster is a button with the label "<n> dealers. Zoom in." and is reachable by keyboard. Numbered markers inside a cluster show again when it opens; the list is never clustered and holds everything the map does. At 50 markers or fewer, or with the setting off, nothing clusters.
 - States: no categories or none styled → the default marker, as in v0.1; an icon image deleted from the Media Library → that category falls back to its colour or the default; `cluster.js` fails to load → the markers are drawn unclustered and the list works.
-- [ ] Given a category with a colour, then its dealers' markers carry that colour, the number is readable (contrast at least 4.5:1) and the list entry's number matches.
-- [ ] Given a category with an icon, then the marker shows the icon, and the request log shows the image only from the site's host.
+- [x] Given a category with a colour, then its dealers' markers carry that colour, the number is readable (contrast at least 4.5:1) and the list entry's number matches.
+- [x] Given a category with an icon, then the marker shows the icon, and the request log shows the image only from the site's host.
 - [ ] Given 120 located dealers in results, then clusters are drawn, a cluster's count equals the markers it covers, and pressing it zooms in.
 - [ ] Given 40 dealers, or `clusters` off, then every marker is drawn separately.
 - [ ] Given the default settings, a page with the locator still makes no request for `cluster.js` or any category image before "Show map".
