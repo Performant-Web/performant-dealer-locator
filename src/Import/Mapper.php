@@ -33,6 +33,9 @@ final class Mapper {
 		'categories',
 		'show_phone',
 		'show_email',
+		'fax',
+		'show_fax',
+		'description',
 		'private_email',
 		'private_notes',
 	);
@@ -60,7 +63,9 @@ final class Mapper {
 		'region'        => 100,
 		'postcode'      => 20,
 		'phone'         => 40,
+		'fax'           => 40,
 		'hours'         => 500,
+		'description'   => 1000,
 		'private_notes' => 2000,
 	);
 
@@ -202,6 +207,7 @@ final class Mapper {
 				return $value;
 			case 'show_phone':
 			case 'show_email':
+			case 'show_fax':
 				$flag = array(
 					'1'   => 1,
 					'yes' => 1,

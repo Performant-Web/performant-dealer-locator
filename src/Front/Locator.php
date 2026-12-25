@@ -43,6 +43,8 @@ final class Locator {
 			'locate' => __( 'Use my location', 'performant-dealer-locator' ),
 			'show_map' => __( 'Show map', 'performant-dealer-locator' ),
 			'directions' => __( 'Directions', 'performant-dealer-locator' ),
+			/* translators: %s: the dealer's fax number. */
+			'fax' => __( 'Fax: %s', 'performant-dealer-locator' ),
 			'loading' => __( 'Loading dealers…', 'performant-dealer-locator' ),
 			'load_failed' => __( 'The dealer list could not be loaded. Try again.', 'performant-dealer-locator' ),
 			'retry' => __( 'Retry', 'performant-dealer-locator' ),
@@ -115,7 +117,7 @@ final class Locator {
 		$html .= self::form( $id, $config, $labels, self::categories( (array) ( $data['categories'] ?? array() ), $limit ) );
 		$html .= '<div class="perfdealer-map" hidden></div>';
 		$html .= '<div class="perfdealer-results" aria-live="polite"></div>';
-		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ) ) . '</noscript>';
+		$html .= '<noscript>' . self::list( $dealers, (array) ( $data['countries'] ?? array() ), $labels['fax'] ) . '</noscript>';
 		return $html . '</div>';
 	}
 
@@ -210,15 +212,16 @@ final class Locator {
 	}
 
 	/**
-	 * The dealer list for visitors without JavaScript: by name, 100 at most.
+	 * The dealer list for visitors without JavaScript: by name, 100 at most; image first, fax and description after the phone (F9).
 	 *
 	 * @param array<int,array<string,mixed>> $dealers   Dealers.
 	 * @param array<string,string>           $countries Code => name.
+	 * @param string                         $fax       The fax label, "Fax: %s".
 	 */
-	private static function list( array $dealers, array $countries ): string {
+	private static function list( array $dealers, array $countries, string $fax ): string {
 		$html = '<ul class="perfdealer-list">';
 		foreach ( array_slice( $dealers, 0, self::MAX_LIST ) as $dealer ) {
-			$html .= '<li><strong>' . esc_html( (string) $dealer['name'] ) . '</strong>';
+			$html .= '<li>' . self::image( $dealer ) . '<strong>' . esc_html( (string) $dealer['name'] ) . '</strong>';
 			foreach ( array( 'address1', 'address2' ) as $key ) {
 				$html .= isset( $dealer[ $key ] ) ? '<br>' . esc_html( (string) $dealer[ $key ] ) : '';
 			}
@@ -231,6 +234,8 @@ final class Locator {
 			if ( isset( $dealer['phone'] ) ) {
 				$html .= '<br><a href="' . esc_url( 'tel:' . preg_replace( '/[^0-9+]/', '', (string) $dealer['phone'] ) ) . '">' . esc_html( (string) $dealer['phone'] ) . '</a>';
 			}
+			$html .= isset( $dealer['fax'] ) ? '<br>' . esc_html( sprintf( $fax, (string) $dealer['fax'] ) ) : '';
+			$html .= isset( $dealer['description'] ) ? '<br><span class="perfdealer-description">' . nl2br( esc_html( (string) $dealer['description'] ) ) . '</span>' : '';
 			if ( isset( $dealer['email'] ) ) {
 				$html .= '<br><a href="' . esc_url( 'mailto:' . $dealer['email'] ) . '">' . esc_html( (string) $dealer['email'] ) . '</a>';
 			}
@@ -241,6 +246,19 @@ final class Locator {
 			$html .= '</li>';
 		}
 		return $html . '</ul>';
+	}
+
+	/**
+	 * A dealer's image for the list, or nothing (SPEC F9).
+	 *
+	 * @param array<string,mixed> $dealer Public record.
+	 */
+	private static function image( array $dealer ): string {
+		$url = isset( $dealer['image'] ) ? esc_url( (string) $dealer['image'], array( 'http', 'https' ) ) : '';
+		if ( '' === $url ) {
+			return '';
+		}
+		return '<img class="perfdealer-image" src="' . $url . '" alt="' . esc_attr( (string) ( $dealer['image_alt'] ?? '' ) ) . '" loading="lazy">';
 	}
 
 	/**

@@ -138,6 +138,17 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, (int) wp_count_posts( 'perfdealer' )->publish );
 	}
 
+	public function test_import_sets_fax_and_description_and_never_changes_the_image(): void {
+		$id   = $this->dealer( 'Acme', array( 'key' => 'k1', 'image' => 4242 ) );
+		$path = $this->file( "key,name,fax,show_fax,description,image\nk1,Acme,555 0199,no,\"One\nTwo\",99\n" );
+		$this->dry_and_run( $path, array( 'key', 'name', 'fax', 'show_fax', 'description', null ) );
+		$this->assertSame( '555 0199', get_post_meta( $id, '_perfdealer_fax', true ) );
+		$this->assertSame( 0, (int) get_post_meta( $id, '_perfdealer_show_fax', true ) );
+		$this->assertSame( "One\nTwo", get_post_meta( $id, '_perfdealer_description', true ) );
+		$this->assertSame( 4242, (int) get_post_meta( $id, '_perfdealer_image', true ) );
+		$this->assertSame( 1, Runner::report()['unchanged'] + Runner::report()['updated'] );
+	}
+
 	public function test_name_and_postcode_match(): void {
 		$keyless = $this->dealer( 'ACME TOOLS', array( 'postcode' => 'M5V2T6' ) );
 		$own     = $this->dealer( 'Own Key', array( 'postcode' => 'K1A 0B1' ) );

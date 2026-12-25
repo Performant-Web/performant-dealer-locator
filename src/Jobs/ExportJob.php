@@ -192,6 +192,7 @@ final class ExportJob {
 					break;
 				case 'show_phone':
 				case 'show_email':
+				case 'show_fax':
 					$cells[] = (int) get_post_meta( $id, '_perfdealer_' . $field, true ) ? '1' : '0';
 					break;
 				default:

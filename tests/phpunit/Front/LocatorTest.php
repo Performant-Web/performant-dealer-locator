@@ -102,6 +102,43 @@ class LocatorTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_noscript_list_prints_image_fax_and_description_in_order(): void {
+		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		update_post_meta( $image, '_wp_attachment_image_alt', 'Shop "front"' );
+		$full  = $this->dealer(
+			'Full',
+			array(
+				'phone'       => '613 555 0101',
+				'fax'         => '613 555 0199',
+				'description' => "Open late\nParking & more",
+				'image'       => $image,
+			)
+		);
+		$plain = $this->dealer(
+			'Plain',
+			array(
+				'fax'      => '613 555 0100',
+				'show_fax' => 0,
+			)
+		);
+		Dataset::store( array( $full, $plain ) );
+		$html  = $this->render();
+		$items = explode( '<li>', $html );
+		$this->assertCount( 3, $items );
+		$first = $items[1];
+		$this->assertMatchesRegularExpression( '#^<img class="perfdealer-image" src="https?://[^"]+" alt="Shop &quot;front&quot;" loading="lazy"><strong>Full</strong>#', $first );
+		$phone = strpos( $first, '613 555 0101' );
+		$fax   = strpos( $first, 'Fax: 613 555 0199' );
+		$desc  = strpos( $first, '<span class="perfdealer-description">Open late<br />' );
+		$this->assertNotFalse( $phone );
+		$this->assertGreaterThan( $phone, $fax );
+		$this->assertGreaterThan( $fax, $desc );
+		$this->assertStringContainsString( 'Parking &amp; more', $first );
+		foreach ( array( '<img', 'Fax:', 'perfdealer-description', '613 555 0100' ) as $absent ) {
+			$this->assertStringNotContainsString( $absent, $items[2] );
+		}
+	}
+
 	/**
 	 * Create the 12 lab-fixture dealers, then store their public records as the data build does.
 	 */

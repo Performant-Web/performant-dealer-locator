@@ -226,7 +226,15 @@ function mapEntry( d, number, context ) {
 			Boolean
 		),
 		directions: directionsUrl( context.directions, d ),
+		image: safeUrl( d.image || '' ),
+		imageAlt: d.image_alt || '',
+		fax: d.fax ? faxLine( context.labels, d.fax ) : '',
+		description: d.description || '',
 	};
+}
+
+function faxLine( labels, fax ) {
+	return ( ( labels && labels.fax ) || '%s' ).replace( '%s', fax );
 }
 
 // The shown results: located dealers only, numbered by their place in the list.
@@ -294,6 +302,17 @@ function renderDealer( item, config, data ) {
 	const lang = document.documentElement.lang;
 	const li = el( 'li', '', { 'data-id': d.id } );
 	const place = placeLine( d );
+	const image = safeUrl( d.image || '' );
+	if ( image ) {
+		li.appendChild(
+			el( 'img', '', {
+				src: image,
+				alt: d.image_alt || '',
+				loading: 'lazy',
+				class: 'perfdealer-image',
+			} )
+		);
+	}
 	const lines = [
 		[ el( 'strong', d.name ) ],
 		d.address1 && [ document.createTextNode( d.address1 ) ],
@@ -311,6 +330,10 @@ function renderDealer( item, config, data ) {
 		],
 		d.phone && [
 			link( 'tel:' + d.phone.replace( /[^0-9+]/g, '' ), d.phone ),
+		],
+		d.fax && [ document.createTextNode( faxLine( config.labels, d.fax ) ) ],
+		d.description && [
+			el( 'span', d.description, { class: 'perfdealer-description' } ),
 		],
 		d.email && [ link( 'mailto:' + d.email, d.email ) ],
 		d.website &&
@@ -386,7 +409,10 @@ function init( root ) {
 	form.hidden = false;
 	const mapButton = form.querySelector( '[data-action="map"]' );
 	const area = root.querySelector( '.perfdealer-map' );
-	const context = { directions: config.directions };
+	const context = {
+		directions: config.directions,
+		labels: config.labels,
+	};
 	let mapStarted = false;
 	let mapReady = false;
 	let latest = null;

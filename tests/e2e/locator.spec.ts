@@ -48,6 +48,30 @@ test.describe( 'Locator search', () => {
 		await expect( items ).toContainText( [ 'Lab Toronto Front', 'Lab Toronto Danforth' ] );
 	} );
 
+	test( 'a result shows the image first, then Fax and the description after the phone, all from this site (F9)', async ( { page } ) => {
+		const log = requestLog( page );
+		await page.goto( url );
+		const origin = new URL( url ).origin;
+		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'm5v' );
+		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
+		const first = page.locator( '.perfdealer-results li' ).first();
+		await expect( first ).toContainText( 'Lab Toronto Front' );
+		const image = first.locator( 'img.perfdealer-image' );
+		await expect( image ).toHaveAttribute( 'alt', 'Lab Toronto Front shop' );
+		await expect( image ).toHaveAttribute( 'loading', 'lazy' );
+		expect( await first.evaluate( ( li ) => li.firstElementChild?.tagName ) ).toBe( 'IMG' );
+		const text = ( await first.innerText() ).replace( /\s+/g, ' ' );
+		const phone = text.indexOf( '416 555 0101' );
+		const fax = text.indexOf( 'Fax: 416 555 0199' );
+		const description = text.indexOf( 'Open late on Thursdays.' );
+		expect( phone ).toBeGreaterThan( -1 );
+		expect( fax ).toBeGreaterThan( phone );
+		expect( description ).toBeGreaterThan( fax );
+		await expect( first.locator( '.perfdealer-description' ) ).toHaveCSS( 'white-space', 'pre-line' );
+		await expect.poll( () => log.filter( ( r ) => r.url.includes( 'dllab-dealer' ) ).length ).toBeGreaterThan( 0 );
+		expect( log.filter( ( r ) => /\.(png|jpe?g|gif|webp)(\?|$)/i.test( r.url ) && ! r.url.startsWith( origin ) ) ).toHaveLength( 0 );
+	} );
+
 	test( 'Use my location sorts from Toronto and sends no position', async ( { page, context } ) => {
 		await fixedPosition( context );
 		const log = requestLog( page );
