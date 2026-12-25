@@ -227,3 +227,61 @@
 		}
 	} );
 } )();
+
+/* Opening hours rows (F10): "Add interval", "Add date" and "Remove". The server checks every rule. */
+( function () {
+	const box = document.getElementById( 'perfdealer-special-dates' );
+	const addDate = document.getElementById( 'perfdealer-add-date' );
+	const tplDate = document.getElementById( 'perfdealer-special-template' );
+	const tplInterval = document.getElementById( 'perfdealer-interval-template' );
+	if ( ! box || ! addDate || ! tplDate || ! tplInterval ) {
+		return;
+	}
+	let nextDate = box.children.length;
+
+	function fresh( template, replacements ) {
+		let html = template.innerHTML;
+		Object.keys( replacements ).forEach( function ( key ) {
+			html = html.split( key ).join( replacements[ key ] );
+		} );
+		const holder = document.createElement( 'div' );
+		holder.innerHTML = html;
+		return holder.firstElementChild;
+	}
+
+	function refresh() {
+		addDate.disabled = box.children.length >= Number( box.dataset.max );
+		document.querySelectorAll( '.perfdealer-hours-intervals' ).forEach( function ( day ) {
+			const rows = day.querySelectorAll( '.perfdealer-interval' ).length;
+			day.querySelector( '.perfdealer-add-interval' ).disabled = rows >= Number( day.dataset.max );
+		} );
+	}
+
+	document.addEventListener( 'click', function ( event ) {
+		const target = event.target;
+		if ( ! ( target instanceof Element ) ) {
+			return;
+		}
+		if ( target.classList.contains( 'perfdealer-add-interval' ) ) {
+			const day = target.closest( '.perfdealer-hours-intervals' );
+			if ( day.querySelectorAll( '.perfdealer-interval' ).length >= Number( day.dataset.max ) ) {
+				return;
+			}
+			const name = day.dataset.name + '[' + Date.now() + ']';
+			const row = fresh( tplInterval, {} );
+			row.querySelectorAll( 'input' ).forEach( function ( input ) {
+				input.name = name + ( input.name.slice( -6 ) === '[from]' ? '[from]' : '[to]' );
+			} );
+			day.insertBefore( row, target );
+			day.querySelector( '.perfdealer-hours-closed' ).checked = false;
+		} else if ( target.classList.contains( 'perfdealer-remove' ) ) {
+			target.closest( '.perfdealer-interval' ).remove();
+		} else if ( target.classList.contains( 'perfdealer-remove-date' ) ) {
+			target.closest( '.perfdealer-special-row' ).remove();
+		} else if ( target === addDate ) {
+			box.appendChild( fresh( tplDate, { __d__: nextDate++ } ) );
+		}
+		refresh();
+	} );
+	refresh();
+} )();
