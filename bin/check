@@ -186,7 +186,7 @@ check_phpstan() { # check_phpstan [FILE...]
 check_eslint() {
 	local what="$*" errors warnings first
 	[ $# -eq 1 ] || what="$# files"
-	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/js/*.js' 'assets/locator.js')" ]; then
+	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/js/*.js' 'assets/locator.js' 'assets/hours.js')" ]; then
 		skip ESLint "no JavaScript yet"
 		return 0
 	fi
@@ -428,7 +428,7 @@ main() {
 	elif [ "$MODE" = full ] || [ "$MODE" = gate ]; then
 		check_phpcs
 		check_phpstan
-		check_eslint assets/locator.js
+		check_eslint assets/locator.js assets/hours.js assets/search-box.js
 		check_js_unit
 		check_phpunit "PHPUnit" phpunit.log ""
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
@@ -446,7 +446,7 @@ main() {
 
 		if [ ${#lintable[@]} -gt 0 ]; then check_phpcs "${lintable[@]}"; else skip PHPCS "no changed PHP files"; fi
 		if [ ${#analysable[@]} -gt 0 ]; then check_phpstan "${analysable[@]}"; else skip PHPStan "no changed files in its paths"; fi
-		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/(js/.*|locator)\.js$' || true)
+		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/(js/.*|locator|hours|search-box)\.js$' || true)
 		if [ ${#js[@]} -gt 0 ]; then check_eslint "${js[@]}"; else skip ESLint "no changed JS files"; fi
 		if printf '%s\n' "${changed[@]}" | grep -qE '^(assets|tests/js)/'; then check_js_unit; else skip "js unit" "no changed JS files"; fi
 

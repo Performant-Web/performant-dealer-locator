@@ -1,3 +1,4 @@
+/* global module */
 /**
  * Opening hours in the browser (SPEC F10): the Open now badge and the hours table.
  * Works only from the public data and the device clock; it makes no request.
@@ -64,7 +65,8 @@
 	}
 
 	function state( dealer, nowMs ) {
-		const now = dealer && dealer.hours_week ? local( dealer.tz, nowMs ) : null;
+		// No time zone stored: no badge, rather than the visitor's own zone (SPEC F10).
+		const now = dealer && dealer.hours_week && dealer.tz ? local( dealer.tz, nowMs ) : null;
 		if ( ! now ) {
 			return null;
 		}

@@ -11,7 +11,7 @@
  */
 
 use Performant\DealerLocator\Front\DealerPage;
-use Performant\DealerLocator\Front\Locator;
+use Performant\DealerLocator\Front\ResultLines;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -30,7 +30,7 @@ $perfdealer_text  = array(
 	'directions'   => '',
 	'page'         => DealerPage::url( (int) ( $dealer['id'] ?? 0 ) ),
 	'hours_table'  => isset( $dealer['hours_week'] ) ? 'yes' : '',
-	'custom'       => Locator::custom_lines( $dealer ),
+	'custom'       => ResultLines::custom_lines( $dealer ),
 	'image'        => isset( $dealer['image'] ) ? esc_url( (string) $dealer['image'], array( 'http', 'https' ) ) : '',
 );
 $perfdealer_has   = static function ( string $key ) use ( $dealer, $perfdealer_text ): bool {
@@ -92,7 +92,7 @@ foreach ( array(
 if ( $perfdealer_blank ) {
 	echo '<span' . $perfdealer_if( 'hours_table' ) . '><br><span data-perfdealer="hours_table"></span></span>';
 } elseif ( isset( $dealer['hours_week'] ) ) {
-	echo Locator::week_table( (array) $dealer['hours_week'], $labels );
+	echo ResultLines::week_table( (array) $dealer['hours_week'], $labels );
 }
 if ( $perfdealer_line( 'hours' ) ) {
 	echo '<br' . $perfdealer_if( 'hours' ) . '><span data-perfdealer="hours"' . $perfdealer_if( 'hours' ) . '>' . nl2br( $perfdealer_word( 'hours' ) ) . '</span>';

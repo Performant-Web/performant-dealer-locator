@@ -74,3 +74,7 @@ test( 'the table: week from Monday, today marked, special dates in the next 30 d
 	assert.deepEqual( t.week.filter( ( r ) => r.today ).map( ( r ) => r.day ), [ 3 ] );
 	assert.deepEqual( t.special.map( ( e ) => e.date ), [ '2026-12-24' ] );
 } );
+
+test( 'weekly hours but an empty time zone: no badge, not the device zone', () => {
+	assert.equal( state( dealer( { tz: '' } ), wed( '12:00' ) ), null );
+} );
