@@ -9,8 +9,12 @@
 
 // phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 
+// phpcs:disable WordPress.NamingConventions.ValidHookName.UseUnderscores -- core's load-post.php hook names
+
 namespace Performant\DealerLocator\Tests;
 
+use Performant\DealerLocator\Admin\Screen;
+use Performant\DealerLocator\Cli;
 use Performant\DealerLocator\CustomFields;
 use WP_UnitTestCase;
 
@@ -19,9 +23,50 @@ use WP_UnitTestCase;
  */
 class CustomFieldsTest extends WP_UnitTestCase {
 
+	/** The hooks that register the value meta, see CustomFields::init(). */
+	private const HOOKS = array( 'init', 'admin_init', 'rest_api_init', 'load-post.php', 'load-post-new.php' );
+
 	public function set_up(): void {
 		parent::set_up();
 		delete_option( CustomFields::OPTION );
+	}
+
+	public function tear_down(): void {
+		foreach ( array_merge( self::HOOKS, array( 'load-tools_page_' . Screen::SLUG ) ) as $hook ) {
+			remove_action( $hook, array( CustomFields::class, 'register_meta' ) );
+			remove_action( $hook, array( CustomFields::class, 'register_for_dealer_editor' ) );
+		}
+		foreach ( array_keys( get_registered_meta_keys( 'post', 'perfdealer' ) ) as $key ) {
+			if ( str_starts_with( $key, CustomFields::META_PREFIX ) ) {
+				unregister_meta_key( 'post', $key, 'perfdealer' );
+			}
+		}
+		unset( $_GET['post'], $_GET['post_type'], $_POST['post_ID'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * How many times the definitions option is read while $run executes.
+	 *
+	 * @param callable $run The code to run.
+	 */
+	private function option_reads_during( callable $run ): int {
+		$reads = 0;
+		$count = static function ( $pre ) use ( &$reads ) {
+			++$reads;
+			return $pre;
+		};
+		add_filter( 'pre_option_' . CustomFields::OPTION, $count );
+		try {
+			$run();
+		} finally {
+			remove_filter( 'pre_option_' . CustomFields::OPTION, $count );
+		}
+		return $reads;
+	}
+
+	private function registers_brands(): bool {
+		return registered_meta_key_exists( 'post', CustomFields::META_PREFIX . 'brands', 'perfdealer' );
 	}
 
 	private function row( string $label, string $key = '', string $type = 'text' ): array {
@@ -104,35 +149,80 @@ class CustomFieldsTest extends WP_UnitTestCase {
 
 	public function test_front_end_requests_do_not_read_the_definitions_or_register_meta(): void {
 		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
-		$key = CustomFields::META_PREFIX . 'brands';
-		remove_action( 'init', array( CustomFields::class, 'register_meta' ) );
-		remove_action( 'admin_init', array( CustomFields::class, 'register_meta' ) );
-		remove_action( 'rest_api_init', array( CustomFields::class, 'register_meta' ) );
-		unregister_meta_key( 'post', $key, 'perfdealer' );
-
-		$reads = 0;
-		$count = static function ( $pre ) use ( &$reads ) {
-			++$reads;
-			return $pre;
-		};
-		add_filter( 'pre_option_' . CustomFields::OPTION, $count );
-
-		CustomFields::init();
-		// Not do_action( 'init' ): other components would register twice. Our callback must not be on it.
+		$this->assertSame( 0, $this->option_reads_during( static fn() => CustomFields::init() ) );
 		$this->assertFalse( has_action( 'init', array( CustomFields::class, 'register_meta' ) ) );
-		remove_filter( 'pre_option_' . CustomFields::OPTION, $count );
+		$this->assertFalse( has_action( 'admin_init', array( CustomFields::class, 'register_meta' ) ) );
+		$this->assertFalse( $this->registers_brands() );
+	}
 
-		$this->assertFalse( registered_meta_key_exists( 'post', $key, 'perfdealer' ) );
-		$this->assertSame( 0, $reads );
+	public function test_cron_registers_on_init(): void {
+		add_filter( 'wp_doing_cron', '__return_true' );
+		CustomFields::init();
+		remove_filter( 'wp_doing_cron', '__return_true' );
+		$this->assertNotFalse( has_action( 'init', array( CustomFields::class, 'register_meta' ) ) );
+		$this->assertFalse( has_action( 'admin_init', array( CustomFields::class, 'register_meta' ) ) );
+	}
 
-		// Not do_action( 'admin_init' ): core's own callbacks there make HTTP calls.
+	public function test_ajax_registers_on_admin_init_and_then_registers_each_key(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		CustomFields::init();
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		$this->assertFalse( has_action( 'init', array( CustomFields::class, 'register_meta' ) ) );
 		$this->assertNotFalse( has_action( 'admin_init', array( CustomFields::class, 'register_meta' ) ) );
-		$this->assertNotFalse( has_action( 'rest_api_init', array( CustomFields::class, 'register_meta' ) ) );
+		// Not do_action( 'admin_init' ): core's own callbacks there make HTTP calls. The hook is attached above.
 		CustomFields::register_meta();
-		$this->assertTrue( registered_meta_key_exists( 'post', $key, 'perfdealer' ) );
-		$this->assertSame( 'https://example.com', get_registered_meta_keys( 'post', 'perfdealer' )[ $key ]['sanitize_callback']( 'https://example.com' ) );
+		$this->assertTrue( $this->registers_brands() );
+	}
 
-		remove_action( 'admin_init', array( CustomFields::class, 'register_meta' ) );
-		remove_action( 'rest_api_init', array( CustomFields::class, 'register_meta' ) );
+	public function test_a_plain_admin_request_does_not_read_the_definitions_or_register_meta(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$this->assertSame( 0, $this->option_reads_during( static fn() => CustomFields::init() ) );
+		$this->assertFalse( has_action( 'admin_init', array( CustomFields::class, 'register_meta' ) ) );
+		$this->assertFalse( $this->registers_brands() );
+	}
+
+	public function test_the_dealer_editor_for_a_new_dealer_registers_each_key(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		CustomFields::init();
+		$_GET['post_type'] = 'perfdealer';
+		do_action( 'load-post-new.php' );
+		$this->assertTrue( $this->registers_brands() );
+	}
+
+	public function test_the_dealer_editor_for_an_existing_dealer_registers_each_key(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer' ) );
+		CustomFields::init();
+		$_GET['post'] = (string) $id;
+		do_action( 'load-post.php' );
+		$this->assertTrue( $this->registers_brands() );
+	}
+
+	public function test_other_post_types_in_the_editor_do_not_read_the_definitions(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$post_id = self::factory()->post->create( array( 'post_type' => 'post' ) );
+		CustomFields::init();
+		$_GET['post_type'] = 'post';
+		$new_reads         = $this->option_reads_during( static fn() => do_action( 'load-post-new.php' ) );
+		$_GET['post']      = (string) $post_id;
+		$edit_reads        = $this->option_reads_during( static fn() => do_action( 'load-post.php' ) );
+		$this->assertSame( 0, $new_reads );
+		$this->assertSame( 0, $edit_reads );
+		$this->assertFalse( $this->registers_brands() );
+	}
+
+	public function test_the_tools_screen_registers_each_key(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		CustomFields::init();
+		do_action( 'load-tools_page_' . Screen::SLUG );
+		$this->assertTrue( $this->registers_brands() );
+	}
+
+	public function test_a_wp_cli_import_registers_each_key_before_it_writes(): void {
+		$this->assertTrue( CustomFields::save( array( $this->row( 'Brands' ) ) ) );
+		$this->assertFalse( $this->registers_brands() );
+		Cli::import_file( __DIR__ . '/../fixtures/csv/template.csv', true, false );
+		$this->assertTrue( $this->registers_brands() );
 	}
 }
