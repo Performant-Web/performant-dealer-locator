@@ -33,6 +33,8 @@ foreach ( $perfdealer_sites as $perfdealer_site ) {
 	}
 	$perfdealer_scan( 'option', $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $perfdealer_like ) );
 	$perfdealer_scan( 'postmeta', $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->postmeta} WHERE meta_key LIKE %s", $perfdealer_like ) );
+	// F13 keeps category values (color, icon) as term meta: the uninstall must clear those too.
+	$perfdealer_scan( 'termmeta', $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->termmeta} WHERE meta_key LIKE %s", $perfdealer_like ) );
 	wp_cache_delete( 'cron', 'options' );
 	foreach ( (array) _get_cron_array() as $perfdealer_hooks ) {
 		foreach ( array_keys( (array) $perfdealer_hooks ) as $perfdealer_hook ) {
