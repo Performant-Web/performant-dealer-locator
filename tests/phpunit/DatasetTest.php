@@ -328,4 +328,48 @@ class DatasetTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'icon', $cats[ $iconc ] );
 		$this->assertCount( 1, $data['dealers'] );
 	}
+
+	public function test_store_matches_encoding_the_whole_array(): void {
+		$cat = self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category', 'name' => 'Shops' ) );
+		$ids = array(
+			$this->dealer( array( 'address1' => 'Main/2', 'country' => 'CA' ), array( 'post_title' => 'Zed' ) ),
+			$this->dealer( array( 'city' => 'Montréal', 'country' => 'FR' ), array( 'post_title' => 'Café Ü' ) ),
+			$this->dealer( array( 'phone' => '555/1', 'show_phone' => 1 ), array( 'post_title' => 'Abe' ) ),
+		);
+		wp_set_object_terms( $ids[1], array( $cat ), 'perfdealer_category' );
+		$records = array();
+		foreach ( $ids as $id ) {
+			$records[] = Dataset::dealer( get_post( $id ) );
+		}
+
+		$version = Dataset::store( $records );
+
+		// The expected value is the old form: one wp_json_encode of the whole array, dealers sorted by name then id.
+		$stored = json_decode( Dataset::get(), true );
+		$sorted = $records;
+		usort(
+			$sorted,
+			static function ( array $a, array $b ): int {
+				$by_name = strcasecmp( (string) $a['name'], (string) $b['name'] );
+				return 0 !== $by_name ? $by_name : $a['id'] <=> $b['id'];
+			}
+		);
+
+		$parts = array(
+			'dealers'       => $sorted,
+			'categories'    => $stored['categories'],
+			'countries'     => $stored['countries'],
+			'custom_fields' => $stored['custom_fields'],
+		);
+
+		$expected_version = md5( (string) wp_json_encode( $parts, JSON_UNESCAPED_UNICODE ) );
+
+		$this->assertSame( $expected_version, $version );
+		$this->assertSame( $expected_version, Dataset::version() );
+		$this->assertSame(
+			(string) wp_json_encode( array_merge( array( 'version' => $expected_version ), $parts ), JSON_UNESCAPED_UNICODE ),
+			Dataset::get()
+		);
+		$this->assertStringContainsString( 'Café Ü', Dataset::get() );
+	}
 }
