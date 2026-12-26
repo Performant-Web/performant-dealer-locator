@@ -40,7 +40,7 @@ test.describe( 'Opening hours', () => {
 		expect( log.filter( ( r ) => r.url.includes( 'hours.js' ) ) ).toHaveLength( 0 );
 	} );
 
-	test( 'a dealer open on Wednesday at noon shows Open now until 17:00 and the table, and hours.js asks for nothing', async ( { page } ) => {
+	test( 'a dealer open on Wednesday at noon shows Open now until 17:00 and the table, and hours.js asks for nothing', async ( { page }, testInfo ) => {
 		testsCli( 'wp eval-file wp-content/plugins/performant-dealer-locator/tests/fixtures/dealers/dealers.php hours' );
 		buildDataset();
 		await page.clock.setFixedTime( WEDNESDAY_NOON_TORONTO );
@@ -59,6 +59,14 @@ test.describe( 'Opening hours', () => {
 		// After hours.js arrived nothing else was asked for apart from the results' own images.
 		const after = log.slice( hoursAt + 1 ).filter( ( r ) => ! /\.(png|jpe?g|webp|gif)(\?|$)/.test( r.url ) );
 		expect( after ).toHaveLength( 0 );
+
+		// Evidence for the PR (#171): the badge and the open table at both widths.
+		for ( const width of [ 1280, 390 ] ) {
+			await page.setViewportSize( { width, height: 900 } );
+			await first.scrollIntoViewIfNeeded();
+			await page.screenshot( { path: testInfo.outputPath( `hours-result-${ width }.png` ), fullPage: true } );
+		}
+		await page.setViewportSize( { width: 1280, height: 900 } );
 	} );
 
 	test( 'owner enters hours in the editor', async ( { admin, page }, testInfo ) => {
