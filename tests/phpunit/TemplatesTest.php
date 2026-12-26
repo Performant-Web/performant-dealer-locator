@@ -112,21 +112,38 @@ class TemplatesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'result.php from the theme failed', (string) reset( $events )['message'] );
 	}
 
-	public function test_an_override_that_dumps_the_entry_holds_no_private_field(): void {
+	public function test_an_override_that_dumps_the_entry_holds_no_private_field_for_any_fixture_dealer(): void {
 		$file = $this->temp_file( '<?php var_export( $dealer );' );
 		$set  = static fn() => $file;
 		add_filter( 'perfdealer_template_path', $set );
 
-		$id = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => 'Dump' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
-		update_post_meta( $id, '_perfdealer_private_email', 'secret@example.com' );
-		update_post_meta( $id, '_perfdealer_private_notes', 'hush-notes' );
-		update_post_meta( $id, '_perfdealer_key', 'import-key-xyz' );
-		$entry = \Performant\DealerLocator\Dataset::dealer( get_post( $id ) );
-		$html  = Templates::render( 'result.php', $entry, array() );
-		remove_filter( 'perfdealer_template_path', $set );
-		$this->assertStringContainsString( 'Dump', $html );
-		foreach ( array( 'secret@example.com', 'hush-notes', 'import-key-xyz' ) as $private ) {
-			$this->assertStringNotContainsString( $private, $html );
+		$args = array( 'small' ); // phpcs:ignore VariableAnalysis -- read by the fixture script.
+		require dirname( __DIR__ ) . '/fixtures/dealers/dealers.php';
+		$rows  = dllab_dealer_rows();
+		$posts = get_posts(
+			array(
+				'post_type'      => 'perfdealer',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+			)
+		);
+		// Guard against a vacuous pass: every one of the 12 fixture dealers must be checked.
+		$this->assertCount( 12, $posts );
+		foreach ( $posts as $post ) {
+			$entry = \Performant\DealerLocator\Dataset::dealer( $post );
+			$html  = Templates::render( 'result.php', $entry, array() );
+			$this->assertStringContainsString( $post->post_title, $html );
+			$row = current( array_filter( $rows, static fn( $r ) => $r['name'] === $post->post_title ) );
+			$this->assertNotFalse( $row, $post->post_title );
+			foreach ( array( 'key', 'private_email', 'private_notes' ) as $field ) {
+				if ( isset( $row[ $field ] ) ) {
+					$this->assertStringNotContainsString( $row[ $field ], $html, $row['name'] . ' ' . $field );
+				}
+			}
+			if ( isset( $row['email'] ) && 0 === (int) ( $row['show_email'] ?? 1 ) ) {
+				$this->assertStringNotContainsString( $row['email'], $html, $row['name'] . ' email with show email off' );
+			}
 		}
+		remove_filter( 'perfdealer_template_path', $set );
 	}
 }

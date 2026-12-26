@@ -410,11 +410,37 @@ function fillNode( node, value, d ) {
 	}
 }
 
+// The v0.1 minimum for a page whose <template> is missing (a cache or minifier stripped it): name, address,
+// distance and Directions, so the list still works.
+function plainDealer( li, values, config ) {
+	[
+		values.name,
+		values.address1,
+		values.place,
+		values.country_name,
+		values.distance,
+	]
+		.filter( Boolean )
+		.forEach( ( line, i ) => {
+			if ( i ) {
+				li.appendChild( el( 'br' ) );
+			}
+			li.appendChild( el( 'span', line ) );
+		} );
+	if ( values.directions ) {
+		li.appendChild( link( values.directions, config.labels.directions ) );
+	}
+	return li;
+}
+
 // One result: the page's <template> cloned and filled. Text is set as text, never as HTML.
 function renderDealer( item, config, data, template ) {
 	const d = item.dealer;
 	const values = resultValues( item, config, data );
 	const li = el( 'li', '', { 'data-id': d.id } );
+	if ( ! template ) {
+		return plainDealer( li, values, config );
+	}
 	li.appendChild( template.content.cloneNode( true ) );
 	li.querySelectorAll( '[data-perfdealer-if]' ).forEach( ( node ) => {
 		node.hidden = isEmpty(
@@ -848,5 +874,6 @@ if ( typeof module !== 'undefined' ) {
 		mapDealers,
 		startDealers,
 		readQuery,
+		renderDealer,
 	};
 }
