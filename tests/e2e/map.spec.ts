@@ -196,6 +196,7 @@ test.describe( 'Map clusters', () => {
 
 	test.afterAll( async () => {
 		settings( 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', false, true );
+		wpCli( `eval 'use Performant\\DealerLocator\\Core\\Settings; Settings::save( array( "results" => 25 ) );'` );
 		removeDealers();
 		lab( 'off' );
 	} );
@@ -238,14 +239,21 @@ test.describe( 'Map clusters', () => {
 
 	test( 'a clustered dealer\'s Show on map zooms to it and opens its popup', async ( { page } ) => {
 		settings( tileUrl( HOME ), false );
+		// The map draws the shown results, so show 100 of the 120 to leave more than 50 markers to cluster.
+		wpCli( `eval 'use Performant\\DealerLocator\\Core\\Settings; Settings::save( array( "results" => 100 ) );'` );
 		await page.goto( url );
-		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'Marker dealer 001' );
+		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'Marker dealer' );
 		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
 		await expect( page.locator( '.perfdealer-results li' ).first() ).toBeVisible();
 		await page.getByRole( 'button', { name: 'Show map' } ).click();
-		await expect( page.locator( '.leaflet-marker-icon' ).first() ).toBeVisible();
+		// More than 50 results: the first result's marker (numbered 1) is inside a cluster, not drawn on its own.
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toBeVisible();
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toHaveAttribute( 'role', 'button' );
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toHaveAttribute( 'aria-label', /^\d+ dealers\. Zoom in\.$/ );
+		await expect( page.locator( '.perfdealer-marker', { hasText: /^1$/ } ) ).toHaveCount( 0 );
 		await page.locator( '.perfdealer-results li' ).first().getByRole( 'button', { name: 'Show on map' } ).click();
-		await expect( page.locator( '.leaflet-popup' ) ).toContainText( 'Marker dealer 001' );
+		await expect( page.locator( '.leaflet-popup' ) ).toBeVisible();
+		await expect( page.locator( '.perfdealer-marker', { hasText: /^1$/ } ) ).toHaveCount( 1 );
 	} );
 
 	test( 'a search that leaves few dealers, or clusters off, draws no cluster', async ( { page } ) => {
@@ -349,7 +357,8 @@ test.describe( 'Map clusters', () => {
 	}
 
 	test( 'axe-core finds no violation in the map with clusters', async ( { page } ) => {
-		test.skip( ! existsSync( AXE ), 'axe-core is not installed in this checkout' );
+		// In CI a missing file fails the test instead of skipping it.
+		test.skip( ! process.env.CI && ! existsSync( AXE ), 'axe-core is not installed in this checkout; CI runs it (#157)' );
 		settings( tileUrl( HOME ), false );
 		await page.goto( url );
 		await page.getByRole( 'button', { name: 'Show map' } ).click();
