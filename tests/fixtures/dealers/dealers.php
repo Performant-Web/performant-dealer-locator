@@ -114,9 +114,14 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 		if ( isset( $row['image'] ) ) {
 			$meta['_perfdealer_image'] = dllab_image( (string) $row['image'] );
 		}
-		foreach ( array( 'phone', 'fax', 'description', 'email', 'private_email', 'private_notes', 'show_email' ) as $field ) {
+		foreach ( array( 'phone', 'fax', 'description', 'email', 'private_email', 'private_notes', 'show_email', 'tz' ) as $field ) {
 			if ( isset( $row[ $field ] ) ) {
 				$meta[ '_perfdealer_' . $field ] = $row[ $field ];
+			}
+		}
+		foreach ( array( 'hours_week', 'hours_special' ) as $field ) {
+			if ( isset( $row[ $field ] ) ) {
+				$meta[ '_perfdealer_' . $field ] = wp_json_encode( $row[ $field ] );
 			}
 		}
 		$id = wp_insert_post(
@@ -128,6 +133,9 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 			)
 		);
 		if ( $id && ! is_wp_error( $id ) ) {
+			foreach ( $row['custom'] ?? array() as $key => $value ) {
+				update_post_meta( $id, '_perfdealer_cf_' . $key, $value );
+			}
 			wp_set_object_terms( $id, $row['category'], 'perfdealer_category' );
 		}
 		return (int) $id;
@@ -189,7 +197,47 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 			'lat'      => $located ? round( $city[3] + ( ( $n * 7 ) % 100 - 50 ) / 500, 6 ) : null,
 			'lng'      => $located ? round( $city[4] + ( ( $n * 13 ) % 100 - 50 ) / 500, 6 ) : null,
 			'category' => 0 === $n % 2 ? 'Retail' : 'Service',
+			// Every v0.2 field, at its largest (SPEC §10): fax, description, weekly hours, special dates, time zone, custom fields.
+			'fax'      => sprintf( '+1 416 555 %04d ext. 123456789012345', $n ),
+			'description' => substr( str_repeat( sprintf( 'Lab dealer %04d sells and services lab equipment. ', $n ), 30 ), 0, 1000 ),
+			'hours_week'    => array_fill_keys( array( 'mon', 'tue', 'wed', 'thu', 'fri' ), array( array( '09:00', '12:00' ), array( '13:00', '17:00' ) ) ),
+			'hours_special' => array(
+				array( 'date' => '2027-12-25', 'closed' => true ),
+				array( 'date' => '2027-12-31', 'intervals' => array( array( '09:00', '13:00' ) ) ),
+				array( 'date' => '2028-01-01', 'closed' => true ),
+			),
+			'tz'            => 'America/Toronto',
+			'custom'        => array(
+				'brands'    => sprintf( 'Lab brand %04d, Other brand', $n ),
+				'services'  => 'Sales, service, parts, rentals',
+				'catalogue' => sprintf( 'https://example.com/catalogue/%04d', $n ),
+			),
 		);
+	}
+
+	/**
+	 * Define the fixture's three custom fields (SPEC F11) for the large fixture's `custom` values.
+	 */
+	function dllab_define_fields(): void {
+		\Performant\DealerLocator\CustomFields::save(
+			array(
+				array( 'label' => 'Brands', 'type' => 'text' ),
+				array( 'label' => 'Services', 'type' => 'text' ),
+				array( 'label' => 'Catalogue', 'type' => 'link' ),
+			)
+		);
+	}
+
+	/**
+	 * Give the two fixture categories a colour each.
+	 */
+	function dllab_color_categories(): void {
+		foreach ( array( 'Retail' => 'blue', 'Service' => 'green' ) as $name => $color ) {
+			$term = get_term_by( 'name', $name, 'perfdealer_category' );
+			if ( $term ) {
+				update_term_meta( (int) $term->term_id, 'perfdealer_color', $color );
+			}
+		}
 	}
 
 	/**
@@ -235,6 +283,7 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 		foreach ( $images as $image ) {
 			wp_delete_attachment( (int) $image, true );
 		}
+		delete_option( \Performant\DealerLocator\CustomFields::OPTION );
 		foreach ( array( 'Retail', 'Service', 'Parts', 'Rental' ) as $name ) {
 			$term = get_term_by( 'name', $name, 'perfdealer_category' );
 			if ( $term ) {
@@ -248,6 +297,7 @@ $dllab_mode = isset( $args[0] ) ? (string) $args[0] : 'small';
 if ( 'remove' === $dllab_mode ) {
 	dllab_remove_dealers();
 } elseif ( 'large' === $dllab_mode ) {
+	dllab_define_fields();
 	wp_defer_term_counting( true );
 	wp_suspend_cache_addition( true );
 	for ( $dllab_n = 1; $dllab_n <= 5000; $dllab_n++ ) {
@@ -258,6 +308,7 @@ if ( 'remove' === $dllab_mode ) {
 	}
 	wp_suspend_cache_addition( false );
 	wp_defer_term_counting( false );
+	dllab_color_categories();
 } elseif ( 'markers' === $dllab_mode ) {
 	dllab_markers();
 } elseif ( 'small' === $dllab_mode ) {

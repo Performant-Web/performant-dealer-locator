@@ -571,7 +571,7 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | A page with the locator, before any interaction | +2 queries of ours or fewer; our script and style only: `locator.js` 12 KB or less and `locator.css` 4 KB or less, gzipped; no Leaflet, no data request, no request to another host | a test on that page; the build's size check |
 | `GET /dealers` at 5,000 dealers | 2 queries of ours or fewer; under 100 ms server time (nightly); the body is the stored JSON, not built in the request | large product fixture |
 | A search in the browser at 5,000 dealers | under 50 ms on the CI runner (nightly) | Playwright timing on the large fixture |
-| Showing the map | Leaflet 1.9.4's files, gzipped: `leaflet.js` 42,356 bytes and `leaflet.css` 3,534 bytes (they may only change with a version bump), plus `map.js` 6 KB or less | the build's size check |
+| Showing the map | Leaflet 1.9.4's files, gzipped: `leaflet.js` 42,356 bytes and `leaflet.css` 3,534 bytes (they may only change with a version bump), plus `map.js` 6 KB or less (gzip level 9) | the build's size check |
 | Saving a dealer (an edit that changes one field) | 6 queries or fewer issued by code in our namespace, not counting those WordPress makes inside its own post and meta functions; no HTTP request; starts one `DatasetJob` | a test on the save request, using the perf mu-plugin's per-caller query count |
 | `DatasetJob` | 500 dealers or 20 seconds per batch | job runner test |
 | Import and export batches | 200 rows (import) or 500 (export), or 20 seconds | job runner test |
@@ -584,11 +584,11 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 
 | Context | Budget | How measured |
 | --- | --- | --- |
-| A page with the locator, before any interaction, with v0.2 | the v0.1 row still holds for queries and requests; `locator.js` 14 KB or less gzipped (v0.1's 12 KB plus the template and any-or-all code); `locator.css` 5 KB or less; `hours.js` 3 KB or less, loaded only when a dealer has structured hours and never before the data is fetched; the one added request is the dealer data when the page was opened from the search box with a query | a test on that page; the build's size check |
+| A page with the locator, before any interaction, with v0.2 | the v0.1 row still holds for queries and requests; `locator.js` 14 KB or less gzipped (level 9; v0.1's 12 KB plus the template and any-or-all code); `locator.css` 5 KB or less; `hours.js` 3 KB or less, loaded only when a dealer has structured hours and never before the data is fetched; the one added request is the dealer data when the page was opened from the search box with a query | a test on that page; the build's size check |
 | A page with the search box and no locator | +0 queries of ours (it reads the saved page address only) and `search-box.js` 1 KB or less gzipped, no data request | a test on that page |
 | A dealer's own page | 3 queries of ours or fewer; no request to another host; no map | a test on a dealer page |
 | Showing the map with clusters | `cluster.js` 3 KB or less gzipped, loaded only when more than 50 markers are drawn; drawing 500 markers and clusters under 100 ms on the CI runner (nightly) | the build's size check; Playwright timing |
-| `GET /dealers` at 5,000 dealers with every v0.2 field filled | the v0.1 limits (2 queries, under 100 ms); the body's size is recorded and compared at each release | large product fixture |
+| `GET /dealers` at 5,000 dealers with every v0.2 field filled | the v0.1 limits (2 queries, under 100 ms); the body's size is recorded and compared at each release. Measured at v0.2 (2026-12-26, 5,000 dealers each with a 40-character fax, a 1,000-character description, weekly hours, 3 special dates, a time zone and 3 custom fields): 1,798 bytes per entry on a 200-dealer sample, so about 9 MB at 5,000. The full 5,000 build and the route's query count were not measured: `performant-dealers rebuild` ran out of PHP's 128 MB under the dev stack (Query Monitor on), because `DatasetJob` keeps every record in its job state; a follow-up issue covers it | large product fixture |
 | Autoloaded options | the autoloaded values together under 1,700 bytes with every v0.2 setting at its maximum length (`perfdealer_fields` is not autoloaded) | autoload test |
 | Saving a dealer with the v0.2 fields | the v0.1 row (6 queries of ours or fewer) | the same test |
 | The Fields tab and the category screen | 10 queries of ours or fewer | a test on each |
@@ -677,7 +677,7 @@ Edge cases to test: a dealer open 24 hours (`00:00` to `24:00`); a special date 
 1. **Leaflet's version and gzipped size.** *Answered 2026-12-24 (#43, approved by Mike): 1.9.4, the current stable release; sizes in §10.*
 
 2. **WPML and Polylang (v0.2 leaves it later).** This file states nothing about how either plugin works, and facts about other plugins come only from what SPEC.md says. Needed before it can be written: what each offers for translating a custom post type's content, taxonomy terms and registered strings, and what our public data, dealer pages (F14) and labels must do for each. Who answers: someone with both installed, or their documentation read and cited in §16.
-3. **Tuning of the cluster rule (F13).** 50 markers and 60 pixels are judgement, not measured. Check with the 120-dealer and 5,000-dealer fixtures after Milestone 9, and change them in the pull request that has the numbers.
+3. **Tuning of the cluster rule (F13).** 50 markers and 60 pixels are judgement, not measured. *Checked at v0.2 with these numbers (2026-12-26, `map.spec`), and left at 50 and 60:* at the first "Show map" the 120-dealer fixture draws 4 clusters and no singles at both 60 and 50 pixels; 4,500 located dealers (5,000 less 1 in 10 not located) draw 7 clusters at 60 and 10 at 50, no singles. 500 markers draw in 8 ms locally (the CI limit is 100 ms).
 4. **The search box on a page without the locator (F15).** It still sends the visitor there; whether to warn the owner in the block editor is left to the first user feedback.
 
 ## 16. Sources

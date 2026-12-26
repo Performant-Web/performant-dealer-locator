@@ -200,11 +200,16 @@ class SettingsTest extends WP_UnitTestCase {
 					'countries'            => array( 'CA', 'US', 'GB', 'FR', 'DE', 'ES', 'IT', 'NL', 'BE', 'SE' ),
 					'geocoder_url'         => 'https://geo.example.com/' . str_repeat( 'a', 270 ),
 					'keep_data'            => true,
+					'category_match'       => 'all',
+					'clusters'             => true,
+					'dealer_pages'         => true,
+					'pages_base'           => str_repeat( 'a', 50 ),
+					'locator_page'         => self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) ),
 				)
 			)
 		);
 		update_option( Lifecycle::DB_VERSION_OPTION, '0.1.0' );
-		$this->assertLessThan( 1500, strlen( serialize( get_option( Settings::OPTION ) ) ) + strlen( serialize( get_option( Lifecycle::DB_VERSION_OPTION ) ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
+		$this->assertLessThan( 1700, strlen( serialize( get_option( Settings::OPTION ) ) ) + strlen( serialize( get_option( Lifecycle::DB_VERSION_OPTION ) ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
 
 		global $wpdb;
 		$autoload = $wpdb->get_results( "SELECT option_name, autoload FROM {$wpdb->options} WHERE option_name IN ('perfdealer_geocoder_url','perfdealer_keep_data','perfdealer_settings')", OBJECT_K ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
