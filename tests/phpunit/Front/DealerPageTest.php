@@ -160,4 +160,24 @@ class DealerPageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-perfdealer-link="page"', $html );
 		$this->assertStringContainsString( 'p=' . $id, $html );
 	}
+
+	public function test_a_changed_base_answers_the_old_address_with_404(): void {
+		$this->pages( true );
+		$id = $this->dealer();
+		$this->assertTrue( Settings::save( array( 'pages_base' => 'stores' ) ) );
+		// A new request starts without the old base's rules; this process still holds them, so drop them here.
+		global $wp_rewrite;
+		foreach ( array_keys( (array) $wp_rewrite->extra_rules_top ) as $regex ) {
+			if ( str_starts_with( (string) $regex, 'dealers/' ) ) {
+				unset( $wp_rewrite->extra_rules_top[ $regex ] );
+			}
+		}
+		// The next request registers the type with the new base before it routes; the saved flush makes WordPress rebuild the rules.
+		unregister_post_type( DealerType::POST_TYPE );
+		DealerType::register();
+		$this->go_to( '/dealers/north-shop/' );
+		$this->assertTrue( is_404() );
+		$this->go_to( '/stores/north-shop/' );
+		$this->assertSame( $id, get_queried_object_id() );
+	}
 }
