@@ -26,7 +26,7 @@
 				date: parts.year + '-' + parts.month + '-' + parts.day,
 				day: NAMES.indexOf( parts.weekday ),
 				min:
-						( Number( parts.hour ) % 24 ) * 60 + Number( parts.minute ),
+					( Number( parts.hour ) % 24 ) * 60 + Number( parts.minute ),
 			};
 		} catch {
 			return null;
@@ -189,19 +189,19 @@
 		const text = {
 			closed_temp: labels.temp_closed,
 			open:
-					labels.open_now +
-					( at ? ' ' + labels.until.replace( '%s', at ) : '' ),
+				labels.open_now +
+				( at ? ' ' + labels.until.replace( '%s', at ) : '' ),
 			opens_today:
-					labels.closed_now + ', ' + labels.opens_at.replace( '%s', at ),
+				labels.closed_now + ', ' + labels.opens_at.replace( '%s', at ),
 			opens_day:
 				labels.closed_now +
 				', ' +
 				labels.opens_day
-						.replace(
-							'%1$s',
-							s.day === undefined ? '' : dayName( lang, s.day )
-						)
-						.replace( '%2$s', at ),
+					.replace(
+						'%1$s',
+						s.day === undefined ? '' : dayName( lang, s.day )
+					)
+					.replace( '%2$s', at ),
 			closed: labels.closed,
 		};
 		return text[ s.kind ];
@@ -214,7 +214,7 @@
 					'span',
 					badgeText( s, labels, lang ),
 					'perfdealer-hours-state'
-			  )
+				)
 			: null;
 	}
 
