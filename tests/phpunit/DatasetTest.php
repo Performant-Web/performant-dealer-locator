@@ -9,8 +9,10 @@
 
 namespace Performant\DealerLocator\Tests;
 
+use Performant\DealerLocator\Core\Clock;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
+use Performant\DealerLocator\Hours;
 use Performant\DealerLocator\Lifecycle;
 use WP_UnitTestCase;
 
@@ -29,6 +31,11 @@ class DatasetTest extends WP_UnitTestCase {
 		delete_option( Lifecycle::STATE_OPTION );
 		wp_unschedule_hook( Jobs::HOOK );
 		Dataset::batch_began();
+	}
+
+	public function tear_down(): void {
+		Clock::freeze( null );
+		parent::tear_down();
 	}
 
 	/**
@@ -98,9 +105,11 @@ class DatasetTest extends WP_UnitTestCase {
 	public function test_hours_keys(): void {
 		update_option( 'timezone_string', 'America/Toronto' );
 		$week = wp_json_encode( array( 'mon' => array( array( '09:00', '17:00' ) ) ) );
-		$old  = gmdate( 'Y-m-d', strtotime( '-8 days' ) );
-		$new  = gmdate( 'Y-m-d', strtotime( '-6 days' ) );
-		$this->dealer(
+		// Frozen "today": Wednesday 2026-12-23 12:00 in Toronto. The cut-off is 7 days back, 2026-12-16.
+		Clock::freeze( (float) ( new \DateTimeImmutable( '2026-12-23 12:00', new \DateTimeZone( 'America/Toronto' ) ) )->getTimestamp() );
+		$old = '2026-12-15';
+		$new = '2026-12-17';
+		$id  = $this->dealer(
 			array(
 				'hours_week'    => $week,
 				'hours_special' => wp_json_encode( array( array( 'date' => $old, 'closed' => true ), array( 'date' => $new, 'closed' => true ) ) ),
@@ -110,6 +119,10 @@ class DatasetTest extends WP_UnitTestCase {
 		$by   = array_column( $this->build()['dealers'], null, 'name' );
 		$full = $by['Dealer'];
 		$this->assertSame( 'America/Toronto', $full['tz'] );
+		// The meta's sanitizer fills the empty days in; the data carries the week as stored.
+		$stored = Hours::decode( get_post_meta( $id, '_perfdealer_hours_week', true ) );
+		$this->assertSame( array( array( '09:00', '17:00' ) ), $stored['mon'] );
+		$this->assertSame( $stored, $full['hours_week'] );
 		$this->assertSame( array( array( 'date' => $new, 'closed' => true ) ), $full['hours_special'] );
 		$this->assertArrayNotHasKey( 'closed', $full );
 		$text = $by['Text'];

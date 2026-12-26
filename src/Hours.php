@@ -7,6 +7,7 @@
 
 namespace Performant\DealerLocator;
 
+use Performant\DealerLocator\Core\Clock;
 use WP_Error;
 
 /**
@@ -288,7 +289,7 @@ final class Hours {
 			$out['tz'] = '' !== $tz ? $tz : wp_timezone_string();
 		}
 		$zone    = '' !== $tz ? new \DateTimeZone( $tz ) : wp_timezone();
-		$cutoff  = ( new \DateTimeImmutable( 'today', $zone ) )->modify( '-7 days' )->format( 'Y-m-d' );
+		$cutoff  = ( ( new \DateTimeImmutable( '@' . (int) Clock::now() ) )->setTimezone( $zone )->setTime( 0, 0 ) )->modify( '-7 days' )->format( 'Y-m-d' );
 		$special = array_values(
 			array_filter(
 				self::decode( get_post_meta( $id, '_perfdealer_hours_special', true ) ),
