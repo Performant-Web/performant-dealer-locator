@@ -1,6 +1,6 @@
 const { test } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
-const { search, formatDistance, wantsGeocode, mapDealers, startDealers } = require( '../../assets/locator.js' );
+const { search, formatDistance, wantsGeocode, mapDealers, startDealers, renderDealer } = require( '../../assets/locator.js' );
 
 const dealers = [
 	{ id: 1, name: 'Toronto Front', city: 'Toronto', region: 'ON', postcode: 'M5V 2T6', country: 'CA', lat: 43.6414, lng: -79.3894, categories: [ 1 ] },
@@ -182,4 +182,59 @@ test( 'readQuery takes perfdealer_q from the fragment, then the query string', (
 	assert.equal( readQuery( '', '' ), '' );
 	assert.equal( readQuery( '#perfdealer_q=%20%20', '?perfdealer_q=+' ), '' );
 	assert.equal( readQuery( '#other=1', '?page_id=12' ), '' );
+} );
+
+// A minimal stand-in for the DOM: enough for renderDealer's fallback (F16, a page cache that strips <template>).
+class FakeNode {
+	constructor( tag ) {
+		this.tagName = tag.toUpperCase();
+		this.children = [];
+		this.attrs = {};
+		this.text = '';
+		this.hidden = false;
+	}
+	setAttribute( key, value ) {
+		this.attrs[ key ] = String( value );
+	}
+	getAttribute( key ) {
+		return key in this.attrs ? this.attrs[ key ] : null;
+	}
+	removeAttribute( key ) {
+		delete this.attrs[ key ];
+	}
+	appendChild( child ) {
+		this.children.push( child );
+		return child;
+	}
+	replaceChildren( ...nodes ) {
+		this.children = nodes;
+	}
+	querySelectorAll() {
+		return [];
+	}
+	get textContent() {
+		return this.text + this.children.map( ( c ) => c.textContent ).join( '' );
+	}
+	set textContent( value ) {
+		this.text = String( value );
+		this.children = [];
+	}
+}
+
+test( 'with no result template a search still lists each name and Directions', () => {
+	const globals = { document: global.document, window: global.window };
+	global.document = { createElement: ( tag ) => new FakeNode( tag ), documentElement: { lang: 'en' } };
+	global.window = {};
+	try {
+		const config = { unit: 'km', labels: { directions: 'Directions' }, directions: 'https://maps.example/?q={lat},{lng}', pageUrl: '' };
+		const item = { dealer: dealers[ 0 ], distance: 1.5 };
+		const li = renderDealer( item, config, { countries: { CA: 'Canada' } }, null );
+		assert.equal( li.tagName, 'LI' );
+		assert.ok( li.textContent.includes( 'Toronto Front' ) );
+		assert.ok( li.textContent.includes( 'Directions' ) );
+		assert.ok( li.textContent.includes( 'Toronto ON M5V 2T6' ) );
+	} finally {
+		global.document = globals.document;
+		global.window = globals.window;
+	}
 } );
