@@ -414,6 +414,39 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertCount( 2, get_option( 'perfdealer_fields' ) );
 	}
 
+	public function test_settings_file_routes_refuse_anonymous_and_subscribers(): void {
+		$file   = static fn() => rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/performant-dealers/v1/settings/export' ) );
+		$import = array( 'json' => '{"plugin":"performant-dealer-locator","format":1,"settings":{"unit":"mi"}}', 'apply' => true );
+		$this->assertSame( 401, $file()->get_status() );
+		$this->assertSame( 401, $this->post( '/settings/import', $import )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $file()->get_status() );
+		$this->assertSame( 403, $this->post( '/settings/import', $import )->get_status() );
+		$this->assertSame( 'km', Settings::get( 'unit' ) );
+	}
+
+	public function test_settings_export_is_a_download_and_import_answers_or_refuses(): void {
+		delete_option( Settings::OPTION );
+		$this->admin();
+		$file = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/performant-dealers/v1/settings/export' ) );
+		$this->assertSame( 200, $file->get_status() );
+		$this->assertSame( 'attachment; filename="performant-dealer-locator-settings.json"', $file->get_headers()['Content-Disposition'] );
+		$this->assertSame( 'performant-dealer-locator', json_decode( $file->get_data(), true )['plugin'] );
+
+		$preview = $this->post( '/settings/import', array( 'json' => '{"plugin":"performant-dealer-locator","format":1,"settings":{"unit":"mi"}}' ) );
+		$this->assertSame( 200, $preview->get_status() );
+		$this->assertFalse( $preview->get_data()['applied'] );
+		$this->assertSame( 'km', Settings::get( 'unit' ) );
+		$applied = $this->post( '/settings/import', array( 'json' => '{"plugin":"performant-dealer-locator","format":1,"settings":{"unit":"mi"}}', 'apply' => true ) );
+		$this->assertTrue( $applied->get_data()['applied'] );
+		$this->assertSame( 'mi', Settings::get( 'unit' ) );
+
+		$refused = $this->post( '/settings/import', array( 'json' => '{"plugin":"other","format":1}' ) );
+		$this->assertSame( 400, $refused->get_status() );
+		$this->assertSame( 'perfdealer_settings_other_plugin', $refused->get_data()['code'] );
+		$this->assertSame( 'This settings file is from another plugin.', $refused->get_data()['message'] );
+	}
+
 	public function tear_down(): void {
 		Clock::freeze( null );
 		delete_option( 'dllab_geocoder' );

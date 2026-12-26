@@ -74,15 +74,15 @@ final class Settings {
 	}
 
 	/**
-	 * Validate every known field in the input and save them; nothing is saved when one fails.
+	 * Check every known field in the input without storing anything.
 	 *
-	 * @param array<string,mixed> $input Field => value; unknown keys are ignored.
-	 * @return true|WP_Error The first error carries data.field.
+	 * @param array<string,mixed> $input Field => value; unknown keys are left out of both lists.
+	 * @return array{clean:array<string,mixed>,errors:array<string,string>} Errors are field => message, in registry order.
 	 */
-	public static function save( array $input ) {
-		$schema = self::schema();
+	public static function check( array $input ): array {
 		$clean  = array();
-		foreach ( $schema as $key => $rule ) {
+		$errors = array();
+		foreach ( self::schema() as $key => $rule ) {
 			if ( ! array_key_exists( $key, $input ) ) {
 				continue;
 			}
@@ -92,10 +92,31 @@ final class Settings {
 				$value   = $checked instanceof WP_Error ? $checked : $value;
 			}
 			if ( $value instanceof WP_Error ) {
-				return Rest::error( 'invalid_setting', $value->get_error_message(), 400, $key );
+				$errors[ $key ] = $value->get_error_message();
+			} else {
+				$clean[ $key ] = $value;
 			}
-			$clean[ $key ] = $value;
 		}
+		return array(
+			'clean'  => $clean,
+			'errors' => $errors,
+		);
+	}
+
+	/**
+	 * Validate every known field in the input and save them; nothing is saved when one fails.
+	 *
+	 * @param array<string,mixed> $input Field => value; unknown keys are ignored.
+	 * @return true|WP_Error The first error carries data.field.
+	 */
+	public static function save( array $input ) {
+		$schema  = self::schema();
+		$checked = self::check( $input );
+		$first   = array_key_first( $checked['errors'] );
+		if ( null !== $first ) {
+			return Rest::error( 'invalid_setting', $checked['errors'][ $first ], 400, $first );
+		}
+		$clean = $checked['clean'];
 
 		$old_geocoder = self::get( 'geocoder_url' );
 		$old_pages    = array( self::get( 'dealer_pages' ), self::get( 'pages_base' ) );
