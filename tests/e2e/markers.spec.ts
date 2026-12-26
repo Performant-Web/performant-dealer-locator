@@ -48,6 +48,13 @@ test.describe( 'Category markers', () => {
 
 		const icon = page.locator( '.perfdealer-marker img' ).first();
 		await expect( icon ).toBeVisible();
+		// The image replaces the default marker: no blue disc, border or radius around the 32 px wrapper.
+		const wrapper = page.locator( '.perfdealer-marker-image' ).first();
+		await expect( wrapper ).toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+		await expect( wrapper ).toHaveCSS( 'border-top-width', '0px' );
+		await expect( wrapper ).toHaveCSS( 'width', '32px' );
+		// A colour category keeps its colour: Retail is #0693e3.
+		await expect( blue ).toHaveCSS( 'background-color', 'rgb(6, 147, 227)' );
 		expect( log.some( ( r ) => /\/uploads\//.test( r.url ) && r.url.startsWith( HOME ) ) ).toBe( true );
 		const hosts = otherHosts( log, HOME ).filter( ( h ) => h !== 'secure.gravatar.com' );
 		expect( hosts ).toEqual( [] );
