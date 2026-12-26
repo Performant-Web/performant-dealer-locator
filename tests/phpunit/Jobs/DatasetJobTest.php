@@ -77,7 +77,12 @@ class DatasetJobTest extends WP_UnitTestCase {
 		$this->dealers( 1201 );
 		Dataset::start();
 		$this->batch();
-		$this->assertArrayNotHasKey( 'dealers', get_option( 'perfdealer_job_dataset' )['state'] ?? get_option( 'perfdealer_job_dataset' ) );
+		$option = get_option( 'perfdealer_job_dataset' );
+		$this->assertArrayHasKey( 'state', $option );
+		$this->assertArrayNotHasKey( 'dealers', $option['state'] );
+		$keys = array_keys( $option['state'] );
+		sort( $keys );
+		$this->assertSame( array( 'after', 'done', 'parts' ), $keys );
 		$this->assertSame( 1, $this->part_count() );
 		$this->batch();
 		$this->batch();
@@ -104,17 +109,25 @@ class DatasetJobTest extends WP_UnitTestCase {
 
 	public function test_three_failing_batches_keep_the_old_data_and_record_failure(): void {
 		update_option( Dataset::OPTION, '{"old":true}', false );
-		$this->dealers( 1 );
+		$this->dealers( 1201 );
+		$built = 0;
 		add_filter(
 			'perfdealer_public_fields',
-			static function () {
-				throw new \RuntimeException( 'broken' );
+			static function ( $fields ) use ( &$built ) {
+				// Batch one builds its 500 dealers and writes a part; batch two throws on its first dealer.
+				if ( ++$built > DatasetJob::BATCH_SIZE ) {
+					throw new \RuntimeException( 'broken' );
+				}
+				return $fields;
 			}
 		);
 		Dataset::start();
 		$this->batch();
-		$this->batch();
-		$this->batch();
+		$this->assertSame( 1, $this->part_count(), 'batch one saved its part before the failure' );
+		$runs = 0;
+		while ( Jobs::is_running( 'dataset' ) && $runs++ < 5 ) {
+			$this->batch();
+		}
 		$this->assertFalse( Jobs::is_running( 'dataset' ) );
 		$this->assertSame( '{"old":true}', Dataset::get() );
 		$build = Dataset::state( 'last_build' );
