@@ -192,6 +192,13 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertNull( json_decode( $m[1], true )['report'] );
 	}
 
+	public function test_display_tab_has_the_settings_file_box(): void {
+		$html = $this->page( 'display' );
+		$this->assertMatchesRegularExpression( '#href="[^"]*settings%2Fexport[^"]*_wpnonce=[a-z0-9]+#', $html );
+		$this->assertStringContainsString( 'type="file" id="perfdealer-transfer-file"', $html );
+		$this->assertStringContainsString( 'role="status"', $html );
+	}
+
 	public function test_query_budget(): void {
 		$cat = wp_insert_term( 'One', 'perfdealer_category' )['term_id'];
 		wp_insert_term( 'Two', 'perfdealer_category' );

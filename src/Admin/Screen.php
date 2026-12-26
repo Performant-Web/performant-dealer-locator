@@ -108,6 +108,9 @@ final class Screen {
 			) . ';',
 			'before'
 		);
+		if ( isset( $_GET['tab'] ) && 'display' === $_GET['tab'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, compared with a word.
+			SettingsTransferBox::enqueue();
+		}
 		if ( isset( $_GET['tab'] ) && 'fields' === $_GET['tab'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, compared with a word.
 			FieldsTab::enqueue();
 		}
@@ -283,6 +286,7 @@ final class Screen {
 		self::pages_rows( $v );
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Save changes', 'performant-dealer-locator' ) . '</button></p>';
 		echo '<div id="perfdealer-result" class="notice notice-success inline" role="status" hidden></div></form>';
+		SettingsTransferBox::render();
 	}
 
 	/**
