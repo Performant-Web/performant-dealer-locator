@@ -237,6 +237,29 @@ test.describe( 'Map clusters', () => {
 		await expect.poll( async () => ( await drawn( page ) ).clusters + ( await drawn( page ) ).singles ).toBeGreaterThan( second.clusters + second.singles );
 	} );
 
+	// Proves the .leaflet-zoom-anim locator can see a zoom animation at all, so the "no animation" check above can fail.
+	// The observer keeps what it saw after the animation ends, so this is not a race with its timing.
+	test( 'a running zoom animation is seen by the .leaflet-zoom-anim locator', async ( { page } ) => {
+		settings( tileUrl( HOME ), false );
+		await page.goto( url );
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toBeVisible();
+		await page.evaluate( () => {
+			const seen = window as unknown as { perfdealerSawZoomAnim?: boolean };
+			const pane = document.querySelector( '.leaflet-map-pane' ) as Element;
+			seen.perfdealerSawZoomAnim = false;
+			new MutationObserver( () => {
+				if ( pane.classList.contains( 'leaflet-zoom-anim' ) ) {
+					seen.perfdealerSawZoomAnim = true;
+				}
+			} ).observe( pane, { attributes: true, attributeFilter: [ 'class' ] } );
+		} );
+		await page.locator( '.leaflet-control-zoom-in' ).click();
+		await expect
+			.poll( () => page.evaluate( () => ( window as unknown as { perfdealerSawZoomAnim?: boolean } ).perfdealerSawZoomAnim === true ) )
+			.toBe( true );
+	} );
+
 	test( 'a clustered dealer\'s Show on map zooms to it and opens its popup', async ( { page } ) => {
 		settings( tileUrl( HOME ), false );
 		// The map draws the shown results, so show 100 of the 120 to leave more than 50 markers to cluster.
@@ -253,8 +276,11 @@ test.describe( 'Map clusters', () => {
 		await expect( page.locator( '.perfdealer-marker', { hasText: /^1$/ } ) ).toHaveCount( 0 );
 		// The map jumps to its first view with clusters: a zoom animation still running here would redraw and close the popup (nightly #181).
 		await expect( page.locator( '.leaflet-zoom-anim' ) ).toHaveCount( 0 );
+		const name = ( await page.locator( '.perfdealer-results li' ).first().locator( '[data-perfdealer="name"]' ).textContent() ) ?? '';
+		expect( name.trim() ).not.toBe( '' );
 		await page.locator( '.perfdealer-results li' ).first().getByRole( 'button', { name: 'Show on map' } ).click();
 		await expect( page.locator( '.leaflet-popup' ) ).toBeVisible();
+		await expect( page.locator( '.leaflet-popup' ) ).toContainText( name.trim() );
 		await expect( page.locator( '.perfdealer-marker', { hasText: /^1$/ } ) ).toHaveCount( 1 );
 	} );
 
