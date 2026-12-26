@@ -62,15 +62,41 @@ class DatasetJobTest extends WP_UnitTestCase {
 		$this->assertSame( array( 1201 ), $fired );
 		$this->assertFalse( Jobs::is_running( 'dataset' ) );
 		$this->assertSame( 1201, Dataset::state( 'last_build' )['count'] );
+		$this->assertSame( 0, $this->part_count(), 'no part left' );
+	}
+
+	private function part_count(): int {
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		$like = $wpdb->esc_like( DatasetJob::PART_PREFIX ) . '%';
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+	}
+
+	public function test_state_holds_no_records_and_the_stored_json_matches_a_single_store(): void {
+		$this->dealers( 1201 );
+		Dataset::start();
+		$this->batch();
+		$this->assertArrayNotHasKey( 'dealers', get_option( 'perfdealer_job_dataset' )['state'] ?? get_option( 'perfdealer_job_dataset' ) );
+		$this->assertSame( 1, $this->part_count() );
+		$this->batch();
+		$this->batch();
+		$built = Dataset::get();
+		$all   = array();
+		foreach ( get_posts( array( 'post_type' => 'perfdealer', 'numberposts' => -1, 'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC' ) ) as $id ) {
+			$all[] = Dataset::dealer( get_post( $id ) );
+		}
+		Dataset::store( $all );
+		$this->assertSame( Dataset::get(), $built );
 	}
 
 	public function test_a_passed_deadline_stops_after_one_dealer_and_the_next_batch_resumes(): void {
 		$this->dealers( 3 );
 		$state = DatasetJob::batch( array(), microtime( true ) - 10 );
-		$this->assertCount( 1, $state['state']['dealers'] );
+		$this->assertSame( 1, $state['state']['done'] );
 		$this->assertArrayNotHasKey( 'done', $state );
 		$state = DatasetJob::batch( $state['state'], microtime( true ) - 10 );
-		$this->assertCount( 2, $state['state']['dealers'] );
+		$this->assertSame( 2, $state['state']['done'] );
 		$state = DatasetJob::batch( $state['state'], microtime( true ) + 10 );
 		$this->assertTrue( $state['done'] );
 		$this->assertSame( 3, Dataset::state( 'last_build' )['count'] );
@@ -94,5 +120,6 @@ class DatasetJobTest extends WP_UnitTestCase {
 		$build = Dataset::state( 'last_build' );
 		$this->assertSame( 'failed', $build['result'] );
 		$this->assertSame( 'broken', $build['error'] );
+		$this->assertSame( 0, $this->part_count() );
 	}
 }

@@ -264,15 +264,28 @@ final class Dataset {
 				return 0 !== $by_name ? $by_name : $a['id'] <=> $b['id'];
 			}
 		);
-		$parts   = array(
-			'dealers'       => $dealers,
-			'categories'    => self::categories( $dealers ),
-			'countries'     => self::countries( $dealers ),
-			'custom_fields' => self::custom_fields(),
+		$flags = JSON_UNESCAPED_UNICODE;
+		$rest  = (string) wp_json_encode(
+			array(
+				'categories'    => self::categories( $dealers ),
+				'countries'     => self::countries( $dealers ),
+				'custom_fields' => self::custom_fields(),
+			),
+			$flags
 		);
-		$flags   = JSON_UNESCAPED_UNICODE;
-		$version = md5( (string) wp_json_encode( $parts, $flags ) );
-		$json    = (string) wp_json_encode( array_merge( array( 'version' => $version ), $parts ), $flags );
+		// Each dealer is encoded and freed in turn, so the records and their JSON are never both whole in memory.
+		// The result is byte for byte what encoding one array of the four parts gives.
+		$pieces = array();
+		foreach ( array_keys( $dealers ) as $key ) {
+			$pieces[] = (string) wp_json_encode( $dealers[ $key ], $flags );
+			unset( $dealers[ $key ] );
+		}
+		$body    = '{"dealers":[' . implode( ',', $pieces ) . '],' . substr( $rest, 1 );
+		$version = md5( $body );
+		unset( $pieces );
+		// The version comes first, as before; built from the one encoding.
+		$json = '{"version":"' . $version . '",' . substr( $body, 1 );
+		unset( $body );
 
 		update_option( self::OPTION, $json, false );
 		update_option( self::VERSION_OPTION, $version, false );
