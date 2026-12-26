@@ -80,11 +80,15 @@
 	font: 600 13px/24px sans-serif;
 	text-align: center;
 }
-.perfdealer-marker-image {
+/* Higher specificity than `.perfdealer-marker span` (0,1,1), which would otherwise paint the default disc on the wrapper. */
+.perfdealer-marker .perfdealer-marker-image {
 	position: relative;
 	display: block;
 	inline-size: 32px;
 	block-size: 32px;
+	background: none;
+	border: 0;
+	border-radius: 0;
 }
 .perfdealer-marker-image img {
 	display: block;
