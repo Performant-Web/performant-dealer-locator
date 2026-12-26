@@ -276,6 +276,78 @@ test.describe( 'Map clusters', () => {
 		await expect( page.locator( '.perfdealer-cluster' ) ).toHaveCount( 0 );
 	} );
 
+	/** Dealers of the large fixture's formula (dllab_large_row), as the locator sends them to the map. */
+	function syntheticDealers( count: number ): unknown[] {
+		const cities = [ [ 43.65, -79.38 ], [ 49.28, -123.12 ], [ 45.5, -73.57 ], [ 51.04, -114.07 ], [ 40.71, -74 ], [ 41.88, -87.63 ], [ 47.61, -122.33 ], [ 30.27, -97.74 ] ];
+		const dealers = [];
+		for ( let n = 1; dealers.length < count; n++ ) {
+			if ( n % 10 === 0 ) {
+				continue; // Not located.
+			}
+			const c = cities[ n % 8 ];
+			dealers.push( {
+				id: 900000 + n,
+				name: `Lab dealer ${ n }`,
+				lines: [ `${ n } Lab St` ],
+				lat: c[ 0 ] + ( ( n * 7 ) % 100 - 50 ) / 500,
+				lng: c[ 1 ] + ( ( n * 13 ) % 100 - 50 ) / 500,
+				number: dealers.length + 1,
+				categories: [],
+				directions: '',
+			} );
+		}
+		return dealers;
+	}
+
+	/** Send `dealers` to the map as the locator does, and return the milliseconds until they are drawn. */
+	async function drawTime( page: import( '@playwright/test' ).Page, dealers: unknown[] ): Promise< number > {
+		return page.evaluate( ( list ) => {
+			const root = document.querySelector( '.perfdealer-locator' ) as HTMLElement;
+			const start = performance.now();
+			root.dispatchEvent( new CustomEvent( 'perfdealer:results', { detail: { dealers: list, directionsLabel: 'Directions', categories: [] } } ) );
+			return performance.now() - start;
+		}, dealers );
+	}
+
+	// SPEC §10 (v0.2): 500 markers and clusters under 100 ms on the CI runner; locally the number is only recorded.
+	test( 'drawing 500 located dealers as markers and clusters takes under 100 ms (CI), and the cluster rule is recorded', async ( { page }, info ) => {
+		settings( tileUrl( HOME ), false );
+		await page.goto( url );
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toBeVisible();
+
+		const ms = await drawTime( page, syntheticDealers( 500 ) );
+		const result = await drawn( page );
+		info.annotations.push( { type: 'draw-500-ms', description: ms.toFixed( 1 ) } );
+		expect( result.covered + result.singles ).toBe( 500 );
+		if ( process.env.CI ) {
+			expect( ms ).toBeLessThan( 100 );
+		}
+	} );
+
+	// SPEC §15 question 3: clusters and singles at the first "Show map" for the 120 and 5,000 fixtures, at 50 pixels and 60.
+	for ( const radius of [ 50, 60 ] ) {
+		test( `records the clusters and singles drawn with a radius of ${ radius } pixels`, async ( { page }, info ) => {
+			settings( tileUrl( HOME ), false );
+			await page.goto( url );
+			await page.evaluate( ( r ) => {
+				const root = document.querySelector( '.perfdealer-locator' ) as HTMLElement;
+				const config = JSON.parse( root.getAttribute( 'data-perfdealer' ) as string );
+				config.clusterRadius = r;
+				root.setAttribute( 'data-perfdealer', JSON.stringify( config ) );
+			}, radius );
+			await page.getByRole( 'button', { name: 'Show map' } ).click();
+			await expect( page.locator( '.perfdealer-cluster' ).first() ).toBeVisible();
+			const at120 = await drawn( page );
+			await drawTime( page, syntheticDealers( 4500 ) ); // 4,500 located of 5,000: 1 in 10 is not located.
+			const at5000 = await drawn( page );
+			info.annotations.push( { type: `radius-${ radius }-120`, description: JSON.stringify( at120 ) } );
+			info.annotations.push( { type: `radius-${ radius }-5000`, description: JSON.stringify( at5000 ) } );
+			expect( at120.covered + at120.singles ).toBe( 120 );
+			expect( at5000.covered + at5000.singles ).toBe( 4500 );
+		} );
+	}
+
 	test( 'axe-core finds no violation in the map with clusters', async ( { page } ) => {
 		test.skip( ! existsSync( AXE ), 'axe-core is not installed in this checkout' );
 		settings( tileUrl( HOME ), false );
