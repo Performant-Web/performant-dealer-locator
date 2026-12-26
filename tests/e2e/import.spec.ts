@@ -26,6 +26,7 @@ test.describe( 'Import and export tab', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await setPluginStatus( requestUtils, 'active' );
 		clean();
+		wpCli( `eval 'delete_option( \\Performant\\DealerLocator\\CustomFields::OPTION );'` );
 	} );
 
 	// Leave the site as the other specs expect it: no dealers, no job reports.
@@ -62,9 +63,10 @@ test.describe( 'Import and export tab', () => {
 		await waitFor( link );
 		const [ download ] = await Promise.all( [ page.waitForEvent( 'download' ), link.click() ] );
 		const lines = readFileSync( await download.path(), 'utf8' ).trim().split( /\r?\n/ );
-		// The CSV fields plus one custom_<key> column per defined custom field (F9 to F11).
-		const expected = Number( wpCli( `eval 'echo count( \\Performant\\DealerLocator\\Import\\Mapper::FIELDS ) + count( \\Performant\\DealerLocator\\CustomFields::all() );'` ).trim() );
-		expect( lines[ 0 ].split( ',' ) ).toHaveLength( expected );
+		// 32 standard columns (Mapper::FIELDS) and no custom_<key> columns: beforeAll removes the custom fields,
+		// so the lab's three custom fields (F9 to F11) cannot change this count. A literal, so the test
+		// fails if the export changes shape rather than following the code.
+		expect( lines[ 0 ].split( ',' ) ).toHaveLength( 32 );
 		expect( lines ).toHaveLength( 4 );
 	} );
 } );
