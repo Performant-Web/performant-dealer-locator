@@ -9,7 +9,7 @@
  * @package Performant\DealerLocator
  */
 
-use Performant\DealerLocator\Front\Locator;
+use Performant\DealerLocator\Front\ResultLines;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -48,7 +48,7 @@ if ( isset( $dealer['hours_week'] ) ) {
 		'labels' => $labels,
 	);
 	echo '<p data-perfdealer-hours="' . esc_attr( (string) wp_json_encode( $perfdealer_hours ) ) . '" hidden></p>';
-	echo Locator::week_table( (array) $dealer['hours_week'], $labels );
+	echo ResultLines::week_table( (array) $dealer['hours_week'], $labels );
 }
 if ( '' !== $perfdealer_value( 'hours' ) ) {
 	echo '<p>' . nl2br( esc_html( $perfdealer_value( 'hours' ) ) ) . '</p>';
@@ -56,7 +56,7 @@ if ( '' !== $perfdealer_value( 'hours' ) ) {
 if ( '' !== $perfdealer_value( 'description' ) ) {
 	echo '<p class="perfdealer-description">' . nl2br( esc_html( $perfdealer_value( 'description' ) ) ) . '</p>';
 }
-$perfdealer_custom = Locator::custom_lines( $dealer );
+$perfdealer_custom = ResultLines::custom_lines( $dealer );
 if ( '' !== $perfdealer_custom ) {
 	echo '<p>' . preg_replace( '/^<br>/', '', $perfdealer_custom ) . '</p>';
 }

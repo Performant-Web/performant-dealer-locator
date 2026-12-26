@@ -25,26 +25,31 @@
 			return {
 				date: parts.year + '-' + parts.month + '-' + parts.day,
 				day: NAMES.indexOf( parts.weekday ),
-				min: ( Number( parts.hour ) % 24 ) * 60 + Number( parts.minute ),
+				min:
+					( Number( parts.hour ) % 24 ) * 60 + Number( parts.minute ),
 			};
-		} catch ( e ) {
+		} catch {
 			return null;
 		}
 	}
 
 	function addDays( date, k ) {
 		const [ y, m, d ] = date.split( '-' ).map( Number );
-		return new Date( Date.UTC( y, m - 1, d + k ) ).toISOString().slice( 0, 10 );
+		return new Date( Date.UTC( y, m - 1, d + k ) )
+			.toISOString()
+			.slice( 0, 10 );
 	}
 
-	function minutes( hhmm ) {
-		const [ h, m ] = hhmm.split( ':' ).map( Number );
+	function minutes( text ) {
+		const [ h, m ] = text.split( ':' ).map( Number );
 		return h * 60 + m;
 	}
 
 	// One date's intervals as minutes; a special date replaces the weekly day; overnight ends pass 1440.
 	function dayList( dealer, date, day ) {
-		const special = ( dealer.hours_special || [] ).find( ( e ) => e.date === date );
+		const special = ( dealer.hours_special || [] ).find(
+			( e ) => e.date === date
+		);
 		let list = ( dealer.hours_week || {} )[ KEYS[ day ] ] || [];
 		if ( special ) {
 			list = special.closed ? [] : special.intervals || [];
@@ -60,11 +65,19 @@
 
 	function hhmm( min ) {
 		const m = ( ( min % 1440 ) + 1440 ) % 1440;
-		return String( Math.floor( m / 60 ) ).padStart( 2, '0' ) + ':' + String( m % 60 ).padStart( 2, '0' );
+		return (
+			String( Math.floor( m / 60 ) ).padStart( 2, '0' ) +
+			':' +
+			String( m % 60 ).padStart( 2, '0' )
+		);
 	}
 
 	function state( dealer, nowMs ) {
-		const now = dealer && dealer.hours_week ? local( dealer.tz, nowMs ) : null;
+		// No time zone stored: no badge, rather than the visitor's own zone (SPEC F10).
+		const now =
+			dealer && dealer.hours_week && dealer.tz
+				? local( dealer.tz, nowMs )
+				: null;
 		if ( ! now ) {
 			return null;
 		}
@@ -72,14 +85,27 @@
 			return { kind: 'closed_temp' };
 		}
 		const today = dayList( dealer, now.date, now.day );
-		const spill = dayList( dealer, addDays( now.date, -1 ), ( now.day + 6 ) % 7 )
+		const spill = dayList(
+			dealer,
+			addDays( now.date, -1 ),
+			( now.day + 6 ) % 7
+		)
 			.filter( ( i ) => i[ 1 ] > 1440 )
 			.map( ( i ) => [ 0, i[ 1 ] - 1440 ] );
-		const open = spill.concat( today ).find( ( i ) => i[ 0 ] <= now.min && now.min < i[ 1 ] );
+		const open = spill
+			.concat( today )
+			.find( ( i ) => i[ 0 ] <= now.min && now.min < i[ 1 ] );
 		if ( open ) {
-			const next = dayList( dealer, addDays( now.date, 1 ), ( now.day + 1 ) % 7 );
-			const allDay = open[ 1 ] === 1440 && next.length && next[ 0 ][ 0 ] === 0;
-			return allDay ? { kind: 'open' } : { kind: 'open', at: hhmm( open[ 1 ] ) };
+			const next = dayList(
+				dealer,
+				addDays( now.date, 1 ),
+				( now.day + 1 ) % 7
+			);
+			const allDay =
+				open[ 1 ] === 1440 && next.length && next[ 0 ][ 0 ] === 0;
+			return allDay
+				? { kind: 'open' }
+				: { kind: 'open', at: hhmm( open[ 1 ] ) };
 		}
 		const later = today.find( ( i ) => i[ 0 ] > now.min );
 		if ( later ) {
@@ -120,7 +146,10 @@
 	}
 
 	function fmt( lang, options, ms ) {
-		return new Intl.DateTimeFormat( lang || undefined, { timeZone: 'UTC', ...options } ).format( ms );
+		return new Intl.DateTimeFormat( lang || undefined, {
+			timeZone: 'UTC',
+			...options,
+		} ).format( ms );
 	}
 
 	function time( lang, at ) {
@@ -128,7 +157,11 @@
 			return at;
 		}
 		const [ h, m ] = at.split( ':' ).map( Number );
-		return fmt( lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, Date.UTC( 2000, 0, 1, h, m ) );
+		return fmt(
+			lang,
+			{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+			Date.UTC( 2000, 0, 1, h, m )
+		);
 	}
 
 	function dayName( lang, day ) {
@@ -139,22 +172,36 @@
 		if ( ! list.length ) {
 			return labels.closed;
 		}
-		if ( list.length === 1 && list[ 0 ][ 0 ] === '00:00' && list[ 0 ][ 1 ] === '24:00' ) {
+		if (
+			list.length === 1 &&
+			list[ 0 ][ 0 ] === '00:00' &&
+			list[ 0 ][ 1 ] === '24:00'
+		) {
 			return labels.open_24;
 		}
-		return list.map( ( i ) => time( lang, i[ 0 ] ) + '–' + time( lang, i[ 1 ] ) ).join( ', ' );
+		return list
+			.map( ( i ) => time( lang, i[ 0 ] ) + '–' + time( lang, i[ 1 ] ) )
+			.join( ', ' );
 	}
 
 	function badgeText( s, labels, lang ) {
 		const at = s.at && time( lang, s.at );
 		const text = {
 			closed_temp: labels.temp_closed,
-			open: labels.open_now + ( at ? ' ' + labels.until.replace( '%s', at ) : '' ),
-			opens_today: labels.closed_now + ', ' + labels.opens_at.replace( '%s', at ),
+			open:
+				labels.open_now +
+				( at ? ' ' + labels.until.replace( '%s', at ) : '' ),
+			opens_today:
+				labels.closed_now + ', ' + labels.opens_at.replace( '%s', at ),
 			opens_day:
 				labels.closed_now +
 				', ' +
-				labels.opens_day.replace( '%1$s', s.day === undefined ? '' : dayName( lang, s.day ) ).replace( '%2$s', at ),
+				labels.opens_day
+					.replace(
+						'%1$s',
+						s.day === undefined ? '' : dayName( lang, s.day )
+					)
+					.replace( '%2$s', at ),
 			closed: labels.closed,
 		};
 		return text[ s.kind ];
@@ -162,7 +209,13 @@
 
 	function badge( dealer, nowMs, labels, lang ) {
 		const s = state( dealer, nowMs );
-		return s ? el( 'span', badgeText( s, labels, lang ), 'perfdealer-hours-state' ) : null;
+		return s
+			? el(
+					'span',
+					badgeText( s, labels, lang ),
+					'perfdealer-hours-state'
+				)
+			: null;
 	}
 
 	function details( dealer, nowMs, labels, lang ) {
@@ -175,17 +228,41 @@
 		box.appendChild( el( 'summary', labels.hours_title ) );
 		t.week.forEach( ( row ) => {
 			const tr = el( 'tr', '', row.today ? 'perfdealer-today' : '' );
-			const th = el( 'th', ( row.today ? labels.today + ' ' : '' ) + dayName( lang, row.day ) );
+			const th = el(
+				'th',
+				( row.today ? labels.today + ' ' : '' ) +
+					dayName( lang, row.day )
+			);
 			th.setAttribute( 'scope', 'row' );
-			tr.append( th, el( 'td', intervalsText( row.intervals, labels, lang ) ) );
+			tr.append(
+				th,
+				el( 'td', intervalsText( row.intervals, labels, lang ) )
+			);
 			body.appendChild( tr );
 		} );
 		t.special.forEach( ( e ) => {
 			const [ y, m, d ] = e.date.split( '-' ).map( Number );
 			const tr = el( 'tr' );
-			const th = el( 'th', fmt( lang, { weekday: 'short', day: 'numeric', month: 'short' }, Date.UTC( y, m - 1, d ) ) );
+			const th = el(
+				'th',
+				fmt(
+					lang,
+					{ weekday: 'short', day: 'numeric', month: 'short' },
+					Date.UTC( y, m - 1, d )
+				)
+			);
 			th.setAttribute( 'scope', 'row' );
-			tr.append( th, el( 'td', intervalsText( e.closed ? [] : e.intervals || [], labels, lang ) ) );
+			tr.append(
+				th,
+				el(
+					'td',
+					intervalsText(
+						e.closed ? [] : e.intervals || [],
+						labels,
+						lang
+					)
+				)
+			);
 			body.appendChild( tr );
 		} );
 		box.appendChild( el( 'table' ) ).appendChild( body );

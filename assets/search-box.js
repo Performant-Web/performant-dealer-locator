@@ -7,7 +7,9 @@ document.querySelectorAll( 'form.perfdealer-search-box' ).forEach( ( form ) => {
 		event.preventDefault();
 		const query = form.elements.perfdealer_q.value.trim();
 		const target = new URL( form.action );
-		const hash = query ? '#perfdealer_q=' + encodeURIComponent( query ) : '';
+		const hash = query
+			? '#perfdealer_q=' + encodeURIComponent( query )
+			: '';
 		const here = window.location;
 		if (
 			target.origin + target.pathname + target.search ===
@@ -16,7 +18,9 @@ document.querySelectorAll( 'form.perfdealer-search-box' ).forEach( ( form ) => {
 			// The locator is on this page: hand it the query without a reload.
 			if ( query ) {
 				here.hash = hash;
-				window.dispatchEvent( new window.HashChangeEvent( 'hashchange' ) );
+				window.dispatchEvent(
+					new window.HashChangeEvent( 'hashchange' )
+				);
 			}
 			return;
 		}
