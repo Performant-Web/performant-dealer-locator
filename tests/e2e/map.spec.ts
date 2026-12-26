@@ -251,6 +251,8 @@ test.describe( 'Map clusters', () => {
 		await expect( page.locator( '.perfdealer-cluster' ).first() ).toHaveAttribute( 'role', 'button' );
 		await expect( page.locator( '.perfdealer-cluster' ).first() ).toHaveAttribute( 'aria-label', /^\d+ dealers\. Zoom in\.$/ );
 		await expect( page.locator( '.perfdealer-marker', { hasText: /^1$/ } ) ).toHaveCount( 0 );
+		// The map jumps to its first view with clusters: a zoom animation still running here would redraw and close the popup (nightly #181).
+		await expect( page.locator( '.leaflet-zoom-anim' ) ).toHaveCount( 0 );
 		await page.locator( '.perfdealer-results li' ).first().getByRole( 'button', { name: 'Show on map' } ).click();
 		await expect( page.locator( '.leaflet-popup' ) ).toBeVisible();
 		await expect( page.locator( '.perfdealer-marker', { hasText: /^1$/ } ) ).toHaveCount( 1 );

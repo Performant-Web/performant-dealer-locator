@@ -267,10 +267,14 @@
 				grouper.off();
 			}
 			clusterOn = clustered;
+			// Clusters are grouped for the zoom the map ends at, so with clusters the view jumps there: an
+			// animated zoom would redraw (and close any open popup) when it ends, and Leaflet ignores a
+			// setView() made while it runs, so a "Show on map" pressed in that time would be lost.
+			const view = clustered ? { animate: false } : {};
 			if ( points.length === 1 ) {
-				map.setView( points[ 0 ], START_ZOOM );
+				map.setView( points[ 0 ], START_ZOOM, view );
 			} else if ( points.length ) {
-				map.fitBounds( points, { padding: [ 24, 24 ] } );
+				map.fitBounds( points, { padding: [ 24, 24 ], ...view } );
 			}
 			if ( clustered ) {
 				grouper.draw( entries );
