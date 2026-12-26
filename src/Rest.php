@@ -47,6 +47,8 @@ final class Rest {
 		Base::admin( '/jobs/cancel', WP_REST_Server::CREATABLE, array( self::class, 'cancel' ) );
 		Base::admin( '/status', WP_REST_Server::READABLE, array( self::class, 'status' ) );
 		Base::admin( '/settings', WP_REST_Server::CREATABLE, array( self::class, 'save_settings' ) );
+		Base::admin( '/settings/export', WP_REST_Server::READABLE, array( self::class, 'export_settings' ) );
+		Base::admin( '/settings/import', WP_REST_Server::CREATABLE, array( self::class, 'import_settings' ) );
 		Base::admin( '/fields', WP_REST_Server::CREATABLE, array( self::class, 'save_fields' ) );
 		Base::admin( '/geocode-dealer', WP_REST_Server::CREATABLE, array( self::class, 'geocode_dealer' ) );
 		Base::admin( '/lookup', WP_REST_Server::CREATABLE, array( self::class, 'lookup' ) );
@@ -220,6 +222,27 @@ final class Rest {
 	}
 
 	/**
+	 * The settings file (F17), sent as built by serve_raw().
+	 */
+	public static function export_settings(): WP_REST_Response {
+		$response = new WP_REST_Response( SettingsTransfer::json() );
+		$response->header( 'Content-Disposition', 'attachment; filename="' . SettingsTransfer::FILENAME . '"' );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Check a settings file's text (json) and, with apply, store it (F17); 400 when it isn't ours.
+	 *
+	 * @param WP_REST_Request $request Request with json and apply.
+	 * @return WP_REST_Response|\WP_Error
+	 */
+	public static function import_settings( WP_REST_Request $request ) {
+		$answer = SettingsTransfer::import( $request->get_param( 'json' ), in_array( $request->get_param( 'apply' ), array( true, 1, '1', 'true' ), true ) );
+		return is_wp_error( $answer ) ? $answer : new WP_REST_Response( $answer );
+	}
+
+	/**
 	 * Save the custom field definitions (F11); 400 with the row's index when one is wrong.
 	 *
 	 * @param WP_REST_Request $request Request with fields.
@@ -304,7 +327,7 @@ final class Rest {
 	}
 
 	/**
-	 * Send the stored JSON string as it is, not decoded and encoded again.
+	 * Send the stored JSON string (and the settings file) as it is, not decoded and encoded again.
 	 *
 	 * @param bool             $served  Whether already served.
 	 * @param WP_REST_Response $result  Result.
@@ -320,11 +343,12 @@ final class Rest {
 			readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			return true;
 		}
-		if ( $served || '/' . Base::NAMESPACE . '/dealers' !== $request->get_route() || ! is_string( $result->get_data() ) ) {
+		$raw = array( '/' . Base::NAMESPACE . '/dealers', '/' . Base::NAMESPACE . '/settings/export' );
+		if ( $served || ! in_array( $request->get_route(), $raw, true ) || ! is_string( $result->get_data() ) ) {
 			return $served;
 		}
 		header( 'Content-Type: application/json; charset=UTF-8' );
-		echo $result->get_data(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Our own JSON, built from escaped-on-output public fields.
+		echo $result->get_data(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Our own JSON: escaped-on-output public fields, or the owner's own settings file.
 		return true;
 	}
 

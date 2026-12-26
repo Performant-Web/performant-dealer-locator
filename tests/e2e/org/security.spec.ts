@@ -9,7 +9,7 @@ import { submitLoginForm } from '../utils/login';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [ '/performant-dealers/v1', '/performant-dealers/v1/dealers', '/performant-dealers/v1/geocode', '/performant-dealers/v1/dataset/rebuild', '/performant-dealers/v1/export', '/performant-dealers/v1/export/file', '/performant-dealers/v1/import', '/performant-dealers/v1/import/dry-run', '/performant-dealers/v1/import/run', '/performant-dealers/v1/jobs/cancel', '/performant-dealers/v1/status', '/performant-dealers/v1/settings', '/performant-dealers/v1/fields', '/performant-dealers/v1/geocode-dealer', '/performant-dealers/v1/lookup' ];
+const REST: string[] = [ '/performant-dealers/v1', '/performant-dealers/v1/dealers', '/performant-dealers/v1/geocode', '/performant-dealers/v1/dataset/rebuild', '/performant-dealers/v1/export', '/performant-dealers/v1/export/file', '/performant-dealers/v1/import', '/performant-dealers/v1/import/dry-run', '/performant-dealers/v1/import/run', '/performant-dealers/v1/jobs/cancel', '/performant-dealers/v1/status', '/performant-dealers/v1/settings', '/performant-dealers/v1/settings/export', '/performant-dealers/v1/settings/import', '/performant-dealers/v1/fields', '/performant-dealers/v1/geocode-dealer', '/performant-dealers/v1/lookup' ];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 
@@ -84,5 +84,37 @@ test.describe( 'Org pain suite: our entry points', () => {
 		expect( wrong.status(), 'administrator, wrong nonce' ).toBe( 403 );
 
 		expect( saved(), 'nothing was saved' ).toBe( before );
+	} );
+
+	test( 'refuse the settings file routes to anyone without the capability and the REST nonce, and import nothing', async ( { page, browser } ) => {
+		const exportUrl = '/index.php?rest_route=/performant-dealers/v1/settings/export';
+		const importUrl = '/index.php?rest_route=/performant-dealers/v1/settings/import';
+		const json = JSON.stringify( { plugin: 'performant-dealer-locator', format: 1, settings: { radius: 10 } } );
+		const data = { json, apply: true };
+		const saved = () => wpCli( 'option get perfdealer_settings --format=json' ).trim();
+		const before = saved();
+
+		const anonymous = ( await browser.newContext( { storageState: { cookies: [], origins: [] } } ) ).request;
+		expect( ( await anonymous.get( exportUrl ) ).status(), 'anonymous export' ).toBe( 401 );
+		expect( ( await anonymous.post( importUrl, { data } ) ).status(), 'anonymous import' ).toBe( 401 );
+
+		wpCli( 'user create e2e_subscriber e2e_subscriber@example.com --role=subscriber --user_pass=password' );
+		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		const subscriber = await context.newPage();
+		await submitLoginForm( subscriber, 'e2e_subscriber', 'password' );
+		const probe = ( await ( await subscriber.request.get( '/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=wp_rest' ) ).json() ) as Probe;
+		const headers = { 'X-WP-Nonce': probe.nonce };
+		expect( ( await subscriber.request.get( exportUrl, { headers } ) ).status(), 'subscriber export' ).toBe( 403 );
+		expect( ( await subscriber.request.post( importUrl, { data, headers } ) ).status(), 'subscriber import' ).toBe( 403 );
+		await context.close();
+		wpCli( 'user delete e2e_subscriber --yes' );
+
+		expect( ( await page.request.get( exportUrl ) ).status(), 'administrator export, no nonce' ).toBe( 401 );
+		expect( ( await page.request.post( importUrl, { data } ) ).status(), 'administrator import, no nonce' ).toBe( 401 );
+		const wrong = { 'X-WP-Nonce': 'wrongnonce' };
+		expect( ( await page.request.get( exportUrl, { headers: wrong } ) ).status(), 'administrator export, wrong nonce' ).toBe( 403 );
+		expect( ( await page.request.post( importUrl, { data, headers: wrong } ) ).status(), 'administrator import, wrong nonce' ).toBe( 403 );
+
+		expect( saved(), 'nothing was imported' ).toBe( before );
 	} );
 } );

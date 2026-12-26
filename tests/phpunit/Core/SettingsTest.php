@@ -29,6 +29,20 @@ class SettingsTest extends WP_UnitTestCase {
 		delete_option( Lifecycle::STATE_OPTION );
 	}
 
+	public function test_check_returns_the_clean_values_and_an_error_per_bad_key_and_stores_nothing(): void {
+		$checked = Settings::check( array( 'unit' => 'mi', 'radius' => '25', 'results' => 5, 'category_match' => 'maybe', 'nope' => 1 ) );
+		$this->assertSame( array( 'unit' => 'mi', 'radius' => 25 ), $checked['clean'] );
+		$this->assertSame( array( 'results' => 'Results shown must be between 10 and 100.', 'category_match' => 'Choose any or all.' ), $checked['errors'] );
+		$this->assertFalse( get_option( Settings::OPTION ) );
+	}
+
+	public function test_save_stores_nothing_when_one_key_fails(): void {
+		$result = Settings::save( array( 'unit' => 'mi', 'results' => 5 ) );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'results', $result->get_error_data()['field'] );
+		$this->assertSame( 'km', Settings::get( 'unit' ) );
+	}
+
 	public function test_category_match_is_refused_with_its_message(): void {
 		$result = Settings::save( array( 'category_match' => 'maybe' ) );
 		$this->assertInstanceOf( WP_Error::class, $result );

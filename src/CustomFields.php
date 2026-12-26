@@ -210,6 +210,22 @@ final class CustomFields {
 	 * @return true|WP_Error
 	 */
 	public static function save( array $rows ) {
+		$clean = self::check( $rows );
+		if ( is_wp_error( $clean ) ) {
+			return $clean;
+		}
+		update_option( self::OPTION, $clean, false );
+		Dataset::changed();
+		return true;
+	}
+
+	/**
+	 * Check the whole list without storing it: a key already defined here is kept, a new one is made from the label.
+	 *
+	 * @param array<int,mixed> $rows Rows of key (optional), label and type.
+	 * @return array<int,array{key:string,label:string,type:string}>|WP_Error The rows as save() would store them.
+	 */
+	public static function check( array $rows ) {
 		$rows = array_values( $rows );
 		if ( count( $rows ) > self::MAX ) {
 			return self::invalid( count( $rows ) - 1, __( '10 fields is the limit', 'performant-dealer-locator' ) );
@@ -247,9 +263,7 @@ final class CustomFields {
 				$taken[]                = $clean[ $index ]['key'];
 			}
 		}
-		update_option( self::OPTION, $clean, false );
-		Dataset::changed();
-		return true;
+		return $clean;
 	}
 
 	/**

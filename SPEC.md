@@ -458,11 +458,11 @@ Times use the visitor's locale (24-hour clock) and short day names. The badge is
 
 **F17 Settings import and export.** Code: `SettingsTransfer`, the Display tab (two buttons at its foot), `Rest`. "Export settings" downloads `performant-dealer-locator-settings.json`: `{ "plugin", "format": 1, "settings": { … }, "fields": [ … ] }`, the Display settings of F8 and the new v0.2 ones, and the custom field definitions (F11). It leaves out the geocoder address (it may hold a key), "Keep data", category colours and every dealer. "Import settings" reads a `.json` of 100 KB or less in the browser and sends its text to `POST /settings/import` without `apply`, which checks every value with the same rules as `POST /settings`, and shows what would change ("9 settings change, 1 is ignored: <reason>"); "Apply" sends it again with `apply`. Nothing is stored from the file. A value that breaks its rule, or a key we don't know, is ignored and listed; a file with a different `plugin` or a `format` we don't know is refused. Importing never touches dealers. After applying, `perfdealer_settings_imported` runs.
 - States: no file → nothing; not JSON → "That isn't a settings file."; subscriber → 403.
-- [ ] Given settings exported and imported on a fresh site, then the Display tab matches except the geocoder address.
-- [ ] Given a file with `tile_url` set to `http://example.com/`, then that value is ignored with the reason and the others apply.
-- [ ] Given a file of 200 KB or another plugin's file, then it is refused with the reason and nothing changes.
-- [ ] Given the preview without `apply`, then nothing changes.
-- [ ] Given the exported file, then it holds no geocoder address, no dealer and no private field.
+- [x] Given settings exported and imported on a fresh site, then the Display tab matches except the geocoder address.
+- [x] Given a file with `tile_url` set to `http://example.com/`, then that value is ignored with the reason and the others apply.
+- [x] Given a file of 200 KB or another plugin's file, then it is refused with the reason and nothing changes.
+- [x] Given the preview without `apply`, then nothing changes.
+- [x] Given the exported file, then it holds no geocoder address, no dealer and no private field.
 
 ## 9. Design
 
