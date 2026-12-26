@@ -24,7 +24,11 @@ test.describe( 'Dealer pages', () => {
 
 	test.afterAll( () => {
 		restorePermalinks();
-		wpCli( "post delete $(wp post list --post_type=perfdealer --post_status=draft --s='Lab Draft Page' --format=ids) --force" );
+		// Only when a draft exists: `post delete` with no ids fails, and that would fail afterAll.
+		const drafts = wpCli( "post list --post_type=perfdealer --post_status=draft --s='Lab Draft Page' --format=ids" ).trim();
+		if ( drafts ) {
+			wpCli( `post delete ${ drafts } --force` );
+		}
 		removeDealers();
 	} );
 
@@ -46,7 +50,10 @@ test.describe( 'Dealer pages', () => {
 		await expect( page.getByText( 'Lab Halifax' ).first() ).toBeVisible();
 		await expect( page.locator( '.perfdealer-address' ) ).toBeVisible();
 		await expect( page.getByRole( 'link', { name: 'Directions' } ) ).toBeVisible();
-		await page.waitForLoadState( 'networkidle' );
+		// The Open now badge is the last thing the page draws, when the dealer has hours; wait for it, not for idle.
+		if ( await page.locator( '[data-perfdealer-hours]' ).count() ) {
+			await expect( page.locator( '[data-perfdealer-hours]:not([hidden])' ) ).toBeVisible();
+		}
 		expect( otherHosts( log, page.url() ) ).toEqual( [] );
 		await context.close();
 	} );
