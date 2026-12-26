@@ -128,7 +128,7 @@ class ScreenTest extends WP_UnitTestCase {
 			)
 		);
 		$html = $this->page( 'display' );
-		foreach ( array( 'unit', 'radius', 'results', 'map_with_page', 'tile_url', 'tile_attribution', 'tile_attribution_url', 'address_search', 'countries', 'geocoder_url' ) as $name ) {
+		foreach ( array( 'unit', 'radius', 'results', 'map_with_page', 'clusters', 'tile_url', 'tile_attribution', 'tile_attribution_url', 'address_search', 'countries', 'geocoder_url' ) as $name ) {
 			$this->assertStringContainsString( 'name="' . $name . '"', $html, $name );
 		}
 		$this->assertMatchesRegularExpression( '/value="mi" checked/', $html );

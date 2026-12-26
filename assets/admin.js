@@ -43,6 +43,7 @@
 				radius: form.elements.radius.value,
 				results: form.elements.results.value,
 				map_with_page: form.elements.map_with_page.checked,
+				clusters: form.elements.clusters.checked,
 				tile_url: form.elements.tile_url.value,
 				tile_attribution: form.elements.tile_attribution.value,
 				tile_attribution_url: form.elements.tile_attribution_url.value,

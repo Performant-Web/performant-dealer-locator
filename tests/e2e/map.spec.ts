@@ -2,16 +2,17 @@ import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { setPluginStatus } from './utils/main-flow';
 import { lab, removeDealers, requestLog, seedDealers, setGeocoder, tileUrl } from './utils/lab';
 import { wpCli } from './utils/debug-log';
+import { existsSync, readFileSync } from 'fs';
 
 const HOME = 'http://localhost:8888';
 
 /** Requests to another host: the admin bar's gravatar is the logged-in test user's, not the visitor's. */
 const outside = ( r: { url: string } ): boolean => /^https?:/.test( r.url ) && ! r.url.startsWith( HOME ) && new URL( r.url ).hostname !== 'secure.gravatar.com';
 
-function settings( tile: string, withPage: boolean ): void {
+function settings( tile: string, withPage: boolean, clusters = true ): void {
 	const php = [
 		'use Performant\\DealerLocator\\Core\\Settings;',
-		`Settings::save( array( "tile_url" => "${ tile }", "map_with_page" => ${ withPage ? 'true' : 'false' } ) );`,
+		`Settings::save( array( "tile_url" => "${ tile }", "map_with_page" => ${ withPage ? 'true' : 'false' }, "clusters" => ${ clusters ? 'true' : 'false' } ) );`,
 	].join( ' ' );
 	wpCli( `eval '${ php }'` );
 }
@@ -167,5 +168,126 @@ test.describe( 'Map', () => {
 		const rad = ( la * Math.PI ) / 180;
 		const y = Math.floor( ( ( 1 - Math.log( Math.tan( rad ) + 1 / Math.cos( rad ) ) / Math.PI ) / 2 ) * 2 ** z );
 		await expect.poll( () => log.some( ( r ) => r.url.includes( `/dllab-tiles/${ z }/${ x }/${ y }.png` ) ) ).toBe( true );
+	} );
+} );
+
+// Clusters (SPEC F13): the 120-dealer fixture, drawn by cluster.js only when more than 50 markers are on the map.
+test.describe( 'Map clusters', () => {
+	let url = '';
+	const AXE = 'node_modules/axe-core/axe.min.js';
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		lab( 'on' );
+		seedDealers( 'markers' );
+		const build = [
+			'use Performant\\DealerLocator\\Core\\Jobs; use Performant\\DealerLocator\\Dataset;',
+			'if ( ! Jobs::is_running( "dataset" ) ) { Dataset::start(); }',
+			'$g = 0; while ( Jobs::is_running( "dataset" ) && ++$g < 60 ) { do_action( "perfdealer_job_run", "dataset" ); }',
+		].join( ' ' );
+		wpCli( `eval '${ build }'` );
+		const post = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: { title: 'Cluster map', content: '[performant_dealer_locator]', status: 'publish' },
+		} );
+		url = ( post as { link: string } ).link;
+	} );
+
+	test.afterAll( async () => {
+		settings( 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', false, true );
+		removeDealers();
+		lab( 'off' );
+	} );
+
+	/** Cluster counts and single markers on screen. */
+	async function drawn( page: import( '@playwright/test' ).Page ): Promise< { clusters: number; covered: number; singles: number } > {
+		const counts = ( await page.locator( '.perfdealer-cluster span' ).allTextContents() ).map( Number );
+		return {
+			clusters: counts.length,
+			covered: counts.reduce( ( a, b ) => a + b, 0 ),
+			singles: await page.locator( '.perfdealer-marker' ).count(),
+		};
+	}
+
+	test( 'cluster.js is not requested before Show map; then 120 dealers are clusters and singles that add up, and a press zooms in', async ( { page } ) => {
+		settings( tileUrl( HOME ), false );
+		const log = requestLog( page );
+		await page.goto( url );
+		expect( log.filter( ( r ) => /cluster\.js/.test( r.url ) ) ).toHaveLength( 0 );
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toBeVisible();
+		expect( log.some( ( r ) => /cluster\.js/.test( r.url ) ) ).toBe( true );
+		const first = await drawn( page );
+		expect( first.covered + first.singles ).toBe( 120 );
+
+		// A click zooms in: the same 120 dealers, in more pieces.
+		await page.locator( '.perfdealer-cluster' ).first().click();
+		await expect.poll( async () => ( await drawn( page ) ).clusters + ( await drawn( page ) ).singles ).toBeGreaterThan( first.clusters + first.singles );
+		const second = await drawn( page );
+		expect( second.covered + second.singles ).toBe( 120 );
+
+		// Tab and Enter do the same; the button is named by its count.
+		const next = page.locator( '.perfdealer-cluster' ).first();
+		await expect( next ).toHaveAttribute( 'role', 'button' );
+		await expect( next ).toHaveAttribute( 'aria-label', /^\d+ dealers\. Zoom in\.$/ );
+		await next.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect.poll( async () => ( await drawn( page ) ).clusters + ( await drawn( page ) ).singles ).toBeGreaterThan( second.clusters + second.singles );
+	} );
+
+	test( 'a clustered dealer\'s Show on map zooms to it and opens its popup', async ( { page } ) => {
+		settings( tileUrl( HOME ), false );
+		await page.goto( url );
+		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'Marker dealer 001' );
+		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
+		await expect( page.locator( '.perfdealer-results li' ).first() ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.leaflet-marker-icon' ).first() ).toBeVisible();
+		await page.locator( '.perfdealer-results li' ).first().getByRole( 'button', { name: 'Show on map' } ).click();
+		await expect( page.locator( '.leaflet-popup' ) ).toContainText( 'Marker dealer 001' );
+	} );
+
+	test( 'a search that leaves few dealers, or clusters off, draws no cluster', async ( { page } ) => {
+		settings( tileUrl( HOME ), false );
+		await page.goto( url );
+		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'Marker dealer 01' );
+		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
+		await expect( page.locator( '.perfdealer-results li' ).first() ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.perfdealer-marker' ).first() ).toBeVisible();
+		await expect( page.locator( '.perfdealer-cluster' ) ).toHaveCount( 0 );
+
+		settings( tileUrl( HOME ), false, false );
+		const log = requestLog( page );
+		await page.goto( url );
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.perfdealer-marker' ).first() ).toBeVisible();
+		await expect( page.locator( '.perfdealer-cluster' ) ).toHaveCount( 0 );
+		expect( log.filter( ( r ) => /cluster\.js/.test( r.url ) ) ).toHaveLength( 0 );
+	} );
+
+	test( 'a cluster.js that fails to load draws every marker', async ( { page } ) => {
+		settings( tileUrl( HOME ), false );
+		await page.route( '**/cluster.js*', ( route ) => route.fulfill( { status: 404, body: '' } ) );
+		await page.goto( url );
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect.poll( () => page.locator( '.perfdealer-marker' ).count() ).toBe( 120 );
+		await expect( page.locator( '.perfdealer-cluster' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'axe-core finds no violation in the map with clusters', async ( { page } ) => {
+		test.skip( ! existsSync( AXE ), 'axe-core is not installed in this checkout' );
+		settings( tileUrl( HOME ), false );
+		await page.goto( url );
+		await page.getByRole( 'button', { name: 'Show map' } ).click();
+		await expect( page.locator( '.perfdealer-cluster' ).first() ).toBeVisible();
+		await page.addScriptTag( { content: readFileSync( AXE, 'utf8' ) } );
+		const violations = await page.evaluate( async () => {
+			// @ts-ignore axe is injected above.
+			const result = await window.axe.run( '.perfdealer-map' );
+			return result.violations.map( ( v: { id: string } ) => v.id );
+		} );
+		expect( violations ).toEqual( [] );
 	} );
 } );

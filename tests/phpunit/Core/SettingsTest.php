@@ -89,6 +89,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'results'              => 25,
 				'category_match'       => 'any',
 				'map_with_page'        => false,
+				'clusters'             => true,
 				'tile_url'             => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 				'tile_attribution'     => '© OpenStreetMap contributors',
 				'tile_attribution_url' => 'https://www.openstreetmap.org/copyright',

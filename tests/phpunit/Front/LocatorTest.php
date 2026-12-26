@@ -290,10 +290,29 @@ class LocatorTest extends WP_UnitTestCase {
 		$this->assertSame( \Performant\DealerLocator\Core\Settings::get( 'tile_url' ), $config['tileUrl'] );
 		$this->assertSame( \Performant\DealerLocator\Core\Settings::get( 'tile_attribution' ), $config['tileAttribution'] );
 		$this->assertSame( \Performant\DealerLocator\Core\Settings::get( 'tile_attribution_url' ), $config['tileAttributionUrl'] );
+		$this->assertTrue( $config['clusters'] );
+		$this->assertSame( 60, $config['clusterRadius'] );
+		$this->assertStringContainsString( 'assets/cluster.js', $config['clusterJs'] );
+		$this->assertStringContainsString( '%d', $config['labels']['cluster'] );
 		foreach ( array( 'map', 'showOnMap', 'mapError' ) as $key ) {
 			$this->assertNotSame( '', $config['labels'][ $key ] );
 		}
 		$this->assertStringContainsString( '<div class="perfdealer-map" hidden></div>', $html );
+	}
+
+	public function test_cluster_radius_filter_is_clamped(): void {
+		Dataset::store( array( $this->dealer( 'A' ) ) );
+		$radius = function ( int $value ): int {
+			$filter = static fn() => $value;
+			add_filter( 'perfdealer_cluster_radius', $filter );
+			$html   = $this->render();
+			remove_filter( 'perfdealer_cluster_radius', $filter );
+			preg_match( '/data-perfdealer="([^"]*)"/', $html, $m );
+			return json_decode( html_entity_decode( $m[1] ), true )['clusterRadius'];
+		};
+		$this->assertSame( 10, $radius( 5 ) );
+		$this->assertSame( 200, $radius( 900 ) );
+		$this->assertSame( 80, $radius( 80 ) );
 	}
 
 	public function test_noscript_list_prints_custom_fields_after_the_description(): void {

@@ -44,6 +44,8 @@ final class Locator {
 			'locate' => __( 'Use my location', 'performant-dealer-locator' ),
 			'show_map' => __( 'Show map', 'performant-dealer-locator' ),
 			'directions' => __( 'Directions', 'performant-dealer-locator' ),
+			/* translators: %d: the number of dealers in a map cluster. */
+			'cluster' => _n( '%d dealer. Zoom in.', '%d dealers. Zoom in.', 2, 'performant-dealer-locator' ),
 			/* translators: %s: the dealer's fax number. */
 			'fax' => __( 'Fax: %s', 'performant-dealer-locator' ),
 			'loading' => __( 'Loading dealers…', 'performant-dealer-locator' ),
@@ -125,6 +127,9 @@ final class Locator {
 				'leafletCss' => self::asset( 'assets/vendor/leaflet/leaflet.css' ),
 				'mapJs'      => self::asset( 'assets/map.js' ),
 			),
+			'clusterJs'          => self::asset( 'assets/cluster.js' ),
+			'clusters'           => (bool) Settings::get( 'clusters' ),
+			'clusterRadius'      => max( 10, min( 200, (int) apply_filters( 'perfdealer_cluster_radius', 60 ) ) ),
 			'hoursJs'            => self::asset( 'assets/hours.js' ),
 			'tileUrl'            => (string) Settings::get( 'tile_url' ),
 			'tileAttribution'    => (string) Settings::get( 'tile_attribution' ),

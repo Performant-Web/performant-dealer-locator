@@ -253,6 +253,10 @@ final class Screen {
 			__( 'Show the map with the page', 'performant-dealer-locator' ),
 			'<label><input type="checkbox" id="perfdealer-map_with_page" name="map_with_page" value="1"' . checked( $v['map_with_page'], true, false ) . '> ' . esc_html__( 'Show the map with the page', 'performant-dealer-locator' ) . '</label><p class="description">' . esc_html__( 'Off: the map loads only when a visitor presses Show map, so nothing is sent to the map provider before then.', 'performant-dealer-locator' ) . '</p>'
 		);
+		self::row(
+			__( 'Group nearby markers', 'performant-dealer-locator' ),
+			'<label><input type="checkbox" id="perfdealer-clusters" name="clusters" value="1"' . checked( $v['clusters'], true, false ) . '> ' . esc_html__( 'Group nearby markers', 'performant-dealer-locator' ) . '</label><p class="description">' . esc_html__( 'When more than 50 dealers are on the map, markers close together are shown as one numbered circle.', 'performant-dealer-locator' ) . '</p>'
+		);
 		self::row( __( 'Tile address', 'performant-dealer-locator' ), self::text_input( 'tile_url', (string) $v['tile_url'] ), 'perfdealer-tile_url' );
 		self::row( __( 'Attribution text', 'performant-dealer-locator' ), self::text_input( 'tile_attribution', (string) $v['tile_attribution'] ), 'perfdealer-tile_attribution' );
 		self::row(
