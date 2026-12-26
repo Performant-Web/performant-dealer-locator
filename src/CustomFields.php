@@ -23,16 +23,40 @@ final class CustomFields {
 	public const META_PREFIX = '_perfdealer_cf_';
 
 	/**
-	 * Register the value meta only on requests that can write dealer meta, so a front-end load never reads the
-	 * autoload-off definitions option (SPEC §10: +0 queries). Every writer also goes through save_value() or sanitize().
+	 * Register the value meta only on requests that write dealer meta, so no other admin screen or front-end load reads
+	 * the autoload-off definitions option (SPEC §10: +0 queries). Every writer also goes through save_value() or sanitize().
 	 */
 	public static function init(): void {
 		if ( wp_doing_cron() ) {
 			add_action( 'init', array( self::class, 'register_meta' ) );
-			return;
+		} elseif ( wp_doing_ajax() ) {
+			add_action( 'admin_init', array( self::class, 'register_meta' ) );
 		}
-		add_action( 'admin_init', array( self::class, 'register_meta' ) );
 		add_action( 'rest_api_init', array( self::class, 'register_meta' ) );
+		add_action( 'load-post.php', array( self::class, 'register_for_dealer_editor' ) );
+		add_action( 'load-post-new.php', array( self::class, 'register_for_dealer_editor' ) );
+		add_action( 'load-tools_page_' . Admin\Screen::SLUG, array( self::class, 'register_meta' ) );
+	}
+
+	/**
+	 * The dealer editor saves through post.php, which also loads load-post.php: register only for a dealer.
+	 */
+	public static function register_for_dealer_editor(): void {
+		if ( DealerType::POST_TYPE === self::editor_post_type() ) {
+			self::register_meta();
+		}
+	}
+
+	/**
+	 * The post type the editor page is for (the post's type on post.php, $_GET['post_type'] on post-new.php).
+	 */
+	private static function editor_post_type(): string {
+		if ( 'load-post-new.php' === current_action() ) {
+			return isset( $_GET['post_type'] ) && is_string( $_GET['post_type'] ) ? sanitize_key( $_GET['post_type'] ) : 'post'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
+		// The editor saves to post.php with post_ID; a load of post.php carries ?post=<id>. Only the id is read.
+		$post_id = absint( $_POST['post_ID'] ?? $_GET['post'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification -- the id only, nothing is changed
+		return (string) get_post_type( $post_id );
 	}
 
 	/**
