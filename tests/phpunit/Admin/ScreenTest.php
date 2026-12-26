@@ -202,9 +202,13 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 		wp_cache_flush();
 		$queries = array();
-		$collect = static function ( $sql ) use ( &$queries ) {
-			// WordPress's own reads (autoloaded options, the current user, network admins) are not ours.
-			if ( ! preg_match( '/autoload IN|wptests_users|wptests_usermeta|wptests_sitemeta|stylesheet_root|theme_roots/', $sql ) ) {
+		global $wpdb;
+		// WordPress's own reads (autoloaded options, the current user, network admins) are not ours.
+		// Network tables use base_prefix, which differs from the site prefix on some installs.
+		$network = preg_quote( $wpdb->base_prefix, '/' );
+		$skip    = '/autoload IN|' . $network . '(users|usermeta|sitemeta)|stylesheet_root|theme_roots/';
+		$collect = static function ( $sql ) use ( &$queries, $skip ) {
+			if ( ! preg_match( $skip, $sql ) ) {
 				$queries[] = $sql;
 			}
 			return $sql;

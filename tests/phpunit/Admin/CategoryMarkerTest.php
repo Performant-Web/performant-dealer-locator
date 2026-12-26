@@ -126,8 +126,12 @@ class CategoryMarkerTest extends WP_UnitTestCase {
 		$term = get_term( $this->term );
 		wp_cache_flush();
 		$queries = array();
-		$collect = static function ( $sql ) use ( &$queries ) {
-			if ( ! preg_match( '/autoload IN|wptests_users|wptests_usermeta|wptests_sitemeta/', $sql ) ) {
+		global $wpdb;
+		// Network tables use base_prefix, which differs from the site prefix on some installs.
+		$network = preg_quote( $wpdb->base_prefix, '/' );
+		$skip    = '/autoload IN|' . $network . '(users|usermeta|sitemeta)/';
+		$collect = static function ( $sql ) use ( &$queries, $skip ) {
+			if ( ! preg_match( $skip, $sql ) ) {
 				$queries[] = $sql;
 			}
 			return $sql;
