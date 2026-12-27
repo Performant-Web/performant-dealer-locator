@@ -71,7 +71,11 @@ test.describe( 'Fields tab', () => {
 			await page.getByLabel( 'Brands' ).fill( 'Acme, Bolt' );
 			await page.locator( '#publish' ).click();
 			await expect( page.locator( '#perfdealer_custom_brands' ) ).toHaveValue( 'Acme, Bolt' );
-			buildDataset();
+			// The save started a build that a background runner may hold: run batches until the public data names the dealer.
+			await expect.poll( () => {
+				buildDataset();
+				return wpCli( 'option get perfdealer_dataset' ).includes( name );
+			}, { message: 'the public data names the new dealer', timeout: 20000 } ).toBe( true );
 			const post = await requestUtils.rest( {
 				method: 'POST',
 				path: '/wp/v2/pages',
