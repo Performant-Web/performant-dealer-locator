@@ -258,10 +258,20 @@ final class Rest {
 	/**
 	 * The stored public data: 304 on a matching ETag, otherwise the stored JSON as is.
 	 *
-	 * @param WP_REST_Request $request Request.
+	 * @param WP_REST_Request $request Request; the optional lang picks a language when a multilingual plugin is active.
+	 * @return WP_REST_Response|\WP_Error
 	 */
-	public static function dealers( WP_REST_Request $request ): WP_REST_Response {
-		$version = Dataset::version();
+	public static function dealers( WP_REST_Request $request ) {
+		$lang = '';
+		if ( Multilingual::active() ) {
+			$lang = (string) $request->get_param( 'lang' );
+			if ( '' === $lang ) {
+				$lang = Multilingual::default();
+			} elseif ( ! in_array( $lang, Multilingual::languages(), true ) ) {
+				return Base::error( 'bad_lang', __( 'Unknown language.', 'performant-dealer-locator' ), 400, 'lang' );
+			}
+		}
+		$version = Dataset::version( $lang );
 		if ( '' === $version ) {
 			$response = new WP_REST_Response( self::EMPTY );
 			$response->header( 'Cache-Control', 'no-store' );
@@ -271,7 +281,7 @@ final class Rest {
 		if ( self::matches( (string) $request->get_header( 'if_none_match' ), $etag ) ) {
 			$response = new WP_REST_Response( null, 304 );
 		} else {
-			$response = new WP_REST_Response( Dataset::get() );
+			$response = new WP_REST_Response( Dataset::get( $lang ) );
 		}
 		$response->header( 'ETag', $etag );
 		$response->header( 'Cache-Control', 'public, max-age=300' );

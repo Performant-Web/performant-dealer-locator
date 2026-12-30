@@ -10,6 +10,7 @@ namespace Performant\DealerLocator\Front;
 use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\Dataset;
+use Performant\DealerLocator\Multilingual;
 
 /**
  * Prints one locator. The search itself is assets/locator.js; this class never reads a private field,
@@ -109,9 +110,13 @@ final class Locator {
 			return '<div class="perfdealer-locator" id="' . esc_attr( $id ) . '"><p>' . esc_html( $labels['none'] ) . '</p></div>';
 		}
 
-		$unit   = (string) Settings::get( 'unit' );
+		$unit     = (string) Settings::get( 'unit' );
+		$endpoint = rest_url( 'performant-dealers/v1/dealers' );
+		if ( Multilingual::active() ) {
+			$endpoint = add_query_arg( 'lang', Multilingual::current(), $endpoint );
+		}
 		$config = array(
-			'endpoint'           => rest_url( 'performant-dealers/v1/dealers' ),
+			'endpoint'           => $endpoint,
 			'radius'             => (int) ( $atts['radius'] ?? Settings::get( 'radius' ) ),
 			'unit'               => $unit,
 			'results'            => (int) Settings::get( 'results' ),

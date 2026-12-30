@@ -453,4 +453,55 @@ class RestTest extends WP_UnitTestCase {
 		delete_option( 'dllab_geocoder_calls' );
 		parent::tear_down();
 	}
+
+	public function test_without_a_multilingual_plugin_lang_is_ignored(): void {
+		Dataset::store( array( array( 'id' => 1, 'name' => 'Only' ) ) );
+		$plain = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/performant-dealers/v1/dealers' ) );
+		$req   = new WP_REST_Request( 'GET', '/performant-dealers/v1/dealers' );
+		$req->set_param( 'lang', 'fr' );
+		$with = rest_get_server()->dispatch( $req );
+		$this->assertSame( 200, $with->get_status() );
+		$this->assertSame( $plain->get_data(), $with->get_data() );
+		$this->assertStringContainsString( 'Only', $with->get_data() );
+	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_lang_picks_the_languages_store_with_its_own_etag(): void {
+		require __DIR__ . '/polylang-stub.php';
+		$GLOBALS['perfdealer_pll_current'] = 'en';
+		Dataset::store( array( array( 'id' => 1, 'name' => 'English dealer' ) ), 'en' );
+		$fr_version = Dataset::store( array( array( 'id' => 2, 'name' => 'Dealer francais' ) ), 'fr' );
+
+		$get = static function ( array $params, array $headers = array() ) {
+			$req = new WP_REST_Request( 'GET', '/performant-dealers/v1/dealers' );
+			foreach ( $params as $k => $v ) {
+				$req->set_param( $k, $v );
+			}
+			foreach ( $headers as $k => $v ) {
+				$req->set_header( $k, $v );
+			}
+			return rest_get_server()->dispatch( $req );
+		};
+
+		$fr = $get( array( 'lang' => 'fr' ) );
+		$this->assertStringContainsString( 'Dealer francais', $fr->get_data() );
+		$this->assertStringNotContainsString( 'English dealer', $fr->get_data() );
+		$this->assertSame( '"' . $fr_version . '"', $fr->get_headers()['ETag'] );
+
+		$cached = $get( array( 'lang' => 'fr' ), array( 'If-None-Match' => $fr->get_headers()['ETag'] ) );
+		$this->assertSame( 304, $cached->get_status() );
+
+		$bad = $get( array( 'lang' => 'xx' ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'perfdealer_bad_lang', $bad->get_data()['code'] );
+		$this->assertSame( 'Unknown language.', $bad->get_data()['message'] );
+
+		$default = $get( array() );
+		$this->assertStringContainsString( 'English dealer', $default->get_data() );
+	}
 }
