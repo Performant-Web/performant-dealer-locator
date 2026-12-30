@@ -7,6 +7,8 @@
 
 namespace Performant\DealerLocator\Front;
 
+use Performant\DealerLocator\Multilingual;
+
 /**
  * Registers `performant/dealer-search` and `[performant_dealer_search]` and prints the form.
  * The server never reads the query: assets/search-box.js puts it in the address's fragment, which the
@@ -69,7 +71,7 @@ final class SearchBox {
 		if ( ! $page || 'page' !== get_post_type( $page ) || 'publish' !== get_post_status( $page ) ) {
 			return '';
 		}
-		$url = get_permalink( $page );
+		$url = get_permalink( Multilingual::translated_page( $page ) );
 		if ( ! $url ) {
 			return '';
 		}

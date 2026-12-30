@@ -41,3 +41,8 @@ function pll__( $text ) {
 function pll_translate_string( $text, $lang ) {
 	return $GLOBALS['perfdealer_pll_translations'][ $lang ][ $text ] ?? $text;
 }
+
+/** A post's translation, from $GLOBALS['perfdealer_pll_post_translations'][ $post_id ][ $lang ]. */
+function pll_get_post( $post_id, $lang = '' ) {
+	return $GLOBALS['perfdealer_pll_post_translations'][ $post_id ][ $lang ] ?? false;
+}

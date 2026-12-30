@@ -11,6 +11,7 @@ use Performant\DealerLocator\Core\Settings;
 use Performant\DealerLocator\Countries;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Multilingual;
 use WP_Error;
 
 /**
@@ -28,6 +29,25 @@ final class DealerPage {
 	 */
 	public static function init(): void {
 		add_filter( 'the_content', array( self::class, 'content' ), 9 );
+		add_action( 'wp', array( self::class, 'other_language_404' ) );
+	}
+
+	/**
+	 * A dealer page asked for in a language other than the dealer's own is a 404 (SPEC F18),
+	 * whatever the multilingual plugin would otherwise show. With none active, nothing changes.
+	 */
+	public static function other_language_404(): void {
+		if ( ! is_singular( DealerType::POST_TYPE ) || ! Multilingual::active() ) {
+			return;
+		}
+		$post = get_queried_object();
+		if ( ! $post instanceof \WP_Post || Multilingual::post_language( $post->ID ) === Multilingual::current() ) {
+			return;
+		}
+		global $wp_query;
+		$wp_query->set_404();
+		status_header( 404 );
+		nocache_headers();
 	}
 
 	/**
@@ -163,7 +183,7 @@ final class DealerPage {
 		if ( isset( $dealer['lat'], $dealer['lng'] ) ) {
 			$dealer['directions'] = str_replace( array( '{lat}', '{lng}' ), array( (string) $dealer['lat'], (string) $dealer['lng'] ), Locator::directions() );
 		}
-		$locator = (int) Settings::get( 'locator_page' );
+		$locator = Multilingual::translated_page( (int) Settings::get( 'locator_page' ) );
 		if ( $locator > 0 && 'publish' === get_post_status( $locator ) ) {
 			$dealer['locator_url'] = (string) get_permalink( $locator );
 		}
