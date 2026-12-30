@@ -25,3 +25,28 @@ namespace {
 namespace WP_CLI\Utils {
 	function format_items( $format, $items, $fields ) {}
 }
+
+// Polylang's functions, which Multilingual calls only when Polylang is active.
+namespace {
+	if ( ! function_exists( 'pll_languages_list' ) ) {
+		function pll_languages_list( $args = array() ) {
+			return array();
+		}
+		function pll_current_language( $field = 'slug' ) {
+			return '';
+		}
+		function pll_default_language( $field = 'slug' ) {
+			return '';
+		}
+		function pll_get_post_language( $post_id, $field = 'slug' ) {
+			return '';
+		}
+		function pll_register_string( $name, $text, $context = 'Polylang', $multiline = false ) {}
+		function pll__( $text ) {
+			return $text;
+		}
+		function pll_translate_string( $text, $lang ) {
+			return $text;
+		}
+	}
+}
