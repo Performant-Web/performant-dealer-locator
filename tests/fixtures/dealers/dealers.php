@@ -3,7 +3,7 @@
  * The product fixture (SPEC §12), test-only: `wp eval-file tests/fixtures/dealers/dealers.php small|large|markers|remove`.
  * tests/ never ships (.distignore).
  *
- * `hours` gives lab-02 weekly hours (F10). `small` creates 12 published dealers in Canada and the United States (lab-01 has a phone, fax, description and a
+ * `french` adds F18's two French translations to `small`. `hours` gives lab-02 weekly hours (F10). `small` creates 12 published dealers in Canada and the United States (lab-01 has a phone, fax, description and a
  * Media Library image, F9); `large` creates 5,000; `remove`
  * force-deletes every dealer with a `lab-` key and the two fixture categories. The 12 rows are the table
  * below, so a spec can read the same facts.
@@ -262,13 +262,44 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 	}
 
 	/**
+	 * F18's fixture: French translations of lab-01 and lab-02 (an empty import key each, so they are never matched by an import),
+	 * and a French category on the first. lab-03 keeps no translation. Run after `small`.
+	 */
+	function dllab_french(): void {
+		$names = array(
+			'lab-01' => array( 'Lab Toronto Façade', 'Détaillant' ),
+			'lab-02' => array( 'Lab Toronto Danforth FR', '' ),
+		);
+		foreach ( dllab_dealer_rows() as $row ) {
+			if ( ! isset( $names[ $row['key'] ] ) ) {
+				continue;
+			}
+			list( $name, $category ) = $names[ $row['key'] ];
+			$original                = get_posts( array( 'post_type' => 'perfdealer', 'post_status' => 'any', 'fields' => 'ids', 'meta_key' => '_perfdealer_key', 'meta_value' => $row['key'] ) ); // phpcs:ignore WordPress.DB.SlowDBQuery, WordPress.Arrays.ArrayDeclarationSpacing -- test-only lookup.
+			unset( $row['image'], $row['phone'], $row['fax'], $row['description'] );
+			$row['key']      = '';
+			$row['name']     = $name;
+			$row['category'] = '' === $category ? $row['category'] : $category;
+			$id              = dllab_create_dealer( $row );
+			update_post_meta( $id, '_pllab_lang', 'fr' );
+			update_post_meta( $id, '_dllab_french', 1 );
+			if ( $original ) {
+				update_post_meta( $id, '_pllab_group', (int) $original[0] );
+			}
+		}
+	}
+
+	/**
 	 * Force-delete every fixture dealer and the two fixture categories.
 	 */
 	function dllab_remove_dealers(): void {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a test-only lookup by key prefix.
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_perfdealer_key' AND meta_value LIKE %s", $wpdb->esc_like( 'lab-' ) . '%' ) );
-		foreach ( $ids as $id ) {
+		// The French translations have an empty import key; they carry `_dllab_french`, which stays when the lab's Polylang is switched off.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a test-only lookup.
+		$ids = array_merge( $ids, $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_dllab_french'" ) );
+		foreach ( array_unique( $ids ) as $id ) {
 			wp_delete_post( (int) $id, true );
 		}
 		$images = get_posts(
@@ -284,7 +315,7 @@ if ( ! function_exists( 'dllab_dealer_rows' ) ) {
 			wp_delete_attachment( (int) $image, true );
 		}
 		delete_option( \Performant\DealerLocator\CustomFields::OPTION );
-		foreach ( array( 'Retail', 'Service', 'Parts', 'Rental' ) as $name ) {
+		foreach ( array( 'Retail', 'Service', 'Parts', 'Rental', 'Détaillant' ) as $name ) {
 			$term = get_term_by( 'name', $name, 'perfdealer_category' );
 			if ( $term ) {
 				wp_delete_term( $term->term_id, 'perfdealer_category' );
@@ -315,6 +346,8 @@ if ( 'remove' === $dllab_mode ) {
 	foreach ( dllab_dealer_rows() as $dllab_row ) {
 		dllab_create_dealer( $dllab_row );
 	}
+} elseif ( 'french' === $dllab_mode ) {
+	dllab_french();
 } elseif ( 'hours' === $dllab_mode ) {
 	// F10: the one fixture dealer with structured hours, lab-02, open 09:00 to 17:00 Monday to Friday in Toronto.
 	$dllab_ids = get_posts( array( 'post_type' => 'perfdealer', 'post_status' => 'any', 'fields' => 'ids', 'meta_key' => '_perfdealer_key', 'meta_value' => 'lab-02' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery, WordPress.Arrays.ArrayDeclarationSpacing -- test-only lookup.
