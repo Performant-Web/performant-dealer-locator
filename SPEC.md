@@ -101,7 +101,7 @@ This is a well-served category. We do not try to out-feature the leader on maps;
 | *Paid add-on:* search widget | **v0.2**: a search box block and shortcode that send the visitor to the locator's page | F15 |
 | *Paid add-on:* search statistics | not in v0.2: it stores what visitors typed, which is new personal data (decision for Mike, in the pull request) | — |
 | Setup wizard, admin alerts | not in v0.2: alerts break STANDARDS N1 to N3 (pain P2), and the empty state is the guide | — |
-| WPML and Polylang | stays **later**: this file states nothing about their interfaces (§15, question 2) | §15 |
+| WPML and Polylang | **v0.3**: the post type and taxonomy translatable, the labels as strings, one public data file per language (§15, question 2) | F18 |
 | More filters | **v0.2**: the new hooks listed in §9 (v0.2 hooks), added with the feature that needs each | F16 |
 
 ## 5. Search keywords
@@ -159,7 +159,7 @@ The plugin does the whole "where to buy" job for one site, and all of it is free
 | Template overrides and the new hooks (F16) | yes |
 | Settings import and export (F17) | yes |
 
-**Not in v0.2** (each is a decision for Mike in the pull request that added this text): search statistics (stores visitor queries); a setup wizard and admin alerts; WPML and Polylang (§15); private custom fields (a new way to leak a private field, Must never 3); importing images from a URL (an outside request, Must never 6); a marker-cluster library (a new dependency; we write a small clusterer instead); a section editor. The v0.1 "not doing" list stands, except that the items it marks **later** are the v0.2 features above.
+**Not in v0.2** (each is a decision for Mike in the pull request that added this text): search statistics (stores visitor queries); a setup wizard and admin alerts; WPML and Polylang (v0.3, F18); private custom fields (a new way to leak a private field, Must never 3); importing images from a URL (an outside request, Must never 6); a marker-cluster library (a new dependency; we write a small clusterer instead); a section editor. The v0.1 "not doing" list stands, except that the items it marks **later** are the v0.2 features above.
 
 ## 8. User flows and acceptance criteria
 
@@ -464,6 +464,16 @@ Times use the visitor's locale (24-hour clock) and short day names. The badge is
 - [x] Given the preview without `apply`, then nothing changes.
 - [x] Given the exported file, then it holds no geocoder address, no dealer and no private field.
 
+**F18 WPML and Polylang (v0.3).** Written 2026-12-30 from the later row (#199, SPEC §15 question 2; sources in §16). Code: `Multilingual` (detects the active plugin, registers the post type and taxonomy as translatable, registers the labels and custom field names as strings, and returns the current language), `Dataset` (one public data file per language), `Front\Locator` and `Front\DealerPage` (read the current language's file), and a `wpml-config.xml` in the plugin's folder. Registration, each through the plugin's documented means: WPML reads `wpml-config.xml`, which marks `perfdealer` and `perfdealer_category` with `translate="1"` and lists the custom field names as translatable; Polylang gets the same two names from its `pll_get_post_types` and `pll_get_taxonomies` filters, and the labels of `perfdealer_labels` and the F11 field names as strings through `pll_register_string`. Where WPML reads a plugin's file from is checked in the F18 build, not assumed (its documentation names the theme's root as the usual place). `Dataset` builds one file per language, each from that language's published dealers (a dealer counts for a language when its translation in that language is published); the whitelist of F1, F9 and F11 is the same in every file. The file name carries the language code. The locator and the dealer pages read the current language's file. No new Composer or npm dependency, no outside request, and nothing loads unless the multilingual plugin is active.
+- States: no multilingual plugin, or one with one language → nothing registered and one file, as v0.2; two or more languages and a language with no published dealers → its file is empty and the locator says "No dealer found" (F4), with no fall back to another language's dealers; a dealer with no translation in the current language → not listed there, and its dealer page (F14) answers 404 in that language; the plugin deactivated → the next build returns to one file and no dealer changes.
+- Out of scope: any other translation plugin; machine translation (an outside request, Must never 6); translating dealer records on our own screens.
+- [ ] Given no multilingual plugin, then there is one data file and no registration is made.
+- [ ] Given Polylang with two languages, when the visitor switches language, then the locator lists only that language's published dealers and the request log shows no new host.
+- [ ] Given a language with no published dealers, then its file is empty and the locator says "No dealer found".
+- [ ] Given a dealer with no translation in a language, then it is absent from that language's file, and every file holds only whitelisted fields.
+
+**v0.3 build order.** F18 alone, after milestone 9, in its own milestone, ending with its lab tests (§12) green.
+
 ## 9. Design
 
 - **Components** (24, one job each; CORE excluded): `DealerType` (post type, taxonomy, meta registration and sanitising), `Countries` (the country list), `Admin\DealerEditor` (the meta box and list-table columns, with its private helper `Admin\DealerEditorLocation` for the rows and columns; `assets/dealer-editor.js`, the "Find on map" and "Place on map" buttons), `Dataset` (build, store, serve the public data), `Import\Parser` (CSV to rows), `Import\Mapper` (headers to fields, validation), `Import\CellCleaner` (cleans each CSV cell; F2, F10, F11), `Import\Runner` (starts a dry run or import, the report), `Import\RowWriter` (matching, diff, writing), `Export`, `Geocoder` (the outside call and its pacing), `GeoCache` (the table), `Front\Locator` (server markup and the no-JavaScript list), `Front\ResultLines` (the week table and custom lines printed under a result; F10, F11), `Front\Embed` (the block and the shortcode), `assets/locator.js` (data fetch, search rules, list), `assets/map.js` (map, markers, picker), `Jobs` (the job definitions on CORE C5: `DatasetJob`, `ImportJob`, `ExportJob`, `LookupJob`, and the daily `CleanupJob`), `Admin\Screen` (the three tabs), `Admin\ImportTab` (the Import and export tab's markup and starting data), `Rest` (the routes), `Status` (header, Site Health, diagnostics content), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
@@ -562,6 +572,7 @@ One import, export or lookup runs at a time (`perfdealer_busy`); `DatasetJob` ma
 | `src/Front/SearchBox.php`, `assets/search-box.js` | F15 | logged-out visitor |
 | `src/Front/Templates.php`, `templates/*.php` | F16, F14 | logged-out visitor |
 | `src/SettingsTransfer.php` | F17 | administrator, subscriber (refused) |
+| `src/Multilingual.php` | F18 | logged-out visitor (through the data files), administrator (no screen) |
 
 ## 10. Performance budget
 
@@ -647,6 +658,15 @@ Edge cases to test, each with its expected result: a dealer at latitude 0, longi
 
 Edge cases to test: a dealer open 24 hours (`00:00` to `24:00`); a special date in the past (ignored by the badge, kept in the data for 7 days, kept in the dealer); a time zone the browser doesn't know; a dealer with an image whose file is missing on disk; a custom field label in a non-Latin script (the key falls back to `field_<n>`); a `pages_base` of a reserved address (`wp-admin`, `feed`); a category with colour and no dealers; two dealers at one point inside a cluster (the count is 2, both reachable from the list); a settings file with a duplicate key; the v0.1 export imported into v0.2 and back (unchanged).
 
+**v0.3 tests (F18).** The lab gains a second language on the fixture (two dealers translated into French, one dealer with no translation). Live services are still never called.
+
+| Flow # | Test (type, file) | Passes when |
+| --- | --- | --- |
+| F18 | PHPUnit `MultilingualTest`, `DatasetTest`; Playwright `multilingual.spec` | every F18 criterion; the request log shows no new host; the whitelist holds in every language's file |
+| Must never 1, 2, 3 | `privacy.spec`, `private-fields.spec` extended | no request to another host from the language switch; no private field in any language's file |
+
+Edge cases to test: a language with no dealers (an empty file, "No dealer found"); a dealer with no translation (absent from that language, 404 on its page); a plugin deactivated after two languages (one file after the next build, no dealer changed); a language code with a region (`fr-CA`) (a safe file name); the same dealer translated into two languages (two entries, one per file).
+
 ## 13. Privacy, security and outside connections
 
 - **Requests made by the site itself**, each started by the owner (STANDARDS N4), listed in the readme's "External services" section. All go to the geocoder's address (default `nominatim.openstreetmap.org`, OpenStreetMap's geocoder):
@@ -676,7 +696,7 @@ Edge cases to test: a dealer open 24 hours (`00:00` to `24:00`); a special date 
 
 1. **Leaflet's version and gzipped size.** *Answered 2026-12-24 (#43, approved by Mike): 1.9.4, the current stable release; sizes in §10.*
 
-2. **WPML and Polylang (v0.2 leaves it later).** This file states nothing about how either plugin works, and facts about other plugins come only from what SPEC.md says. Needed before it can be written: what each offers for translating a custom post type's content, taxonomy terms and registered strings, and what our public data, dealer pages (F14) and labels must do for each. Who answers: someone with both installed, or their documentation read and cited in §16.
+2. **WPML and Polylang.** *Answered 2026-12-30 (#199, the lead's recommendations, for Mike's approval in the pull request that writes them in): both are integrated in v0.3 as F18, through each plugin's documented configuration: the post type and taxonomy as translatable, the labels and custom field names as strings, and one public data file per language. Their documentation is cited in §16. It was read through search excerpts, because the pages could not be opened from the session that wrote this; the F18 build re-reads the full pages before it relies on any detail.*
 3. **Tuning of the cluster rule (F13).** 50 markers and 60 pixels are judgement, not measured. *Checked at v0.2 with these numbers (2026-12-26, `map.spec`), and left at 50 and 60:* at the first "Show map" the 120-dealer fixture draws 4 clusters and no singles at both 60 and 50 pixels; 4,500 located dealers (5,000 less 1 in 10 not located) draw 7 clusters at 60 and 10 at 50, no singles. 500 markers draw in 8 ms locally (the CI limit is 100 ms).
 4. **The search box on a page without the locator (F15).** It still sends the visitor there; whether to warn the owner in the block editor is left to the first user feedback.
 
@@ -689,3 +709,5 @@ Edge cases to test: a dealer open 24 hours (`00:00` to `24:00`); a special date 
 - OpenStreetMap tile usage policy (heavy use needs permission; access may be blocked without notice; attribution and a Referer are required; the standard tile address): https://operations.osmfoundation.org/policies/tiles/ (read through search results on 2026-12-19; the page itself could not be opened from this session).
 - Nominatim usage policy (one request a second for the whole application; identify the application; cache; no autocomplete; no bulk geocoding beyond small one-off jobs): https://operations.osmfoundation.org/policies/nominatim/ and its summary at https://wiki.openstreetmap.org/wiki/Nominatim (read through search results on 2026-12-19).
 - CSV format: RFC 4180, https://www.rfc-editor.org/rfc/rfc4180 (cited from the standard; not re-read on 2026-12-19).
+- WPML, custom post types and taxonomies as translatable: https://wpml.org/documentation/support/language-configuration-files/register-custom-terms-types-taxonomies-as-translatable/ ; the `wpml-config.xml` file: https://wpml.org/documentation/support/language-configuration-files/ ; translation options for custom fields: https://wpml.org/documentation/support/language-configuration-files/custom-fields-translation-options/ (read through search excerpts on 2026-12-30; the pages could not be opened from this session).
+- Polylang, filter reference (`pll_get_post_types`, `pll_get_taxonomies`): https://polylang.pro/documentation/support/developers/filter-reference ; the developer how-to (`pll_register_string`, strings on the admin side): https://polylang.pro/documentation/support/developers/developpers-how-to/ ; `wpml-config.xml` with Polylang: https://polylang.pro/documentation/support/developers/the-wpml-config-xml-file/ (read through search excerpts on 2026-12-30; the pages could not be opened from this session, and the excerpt for `pll_register_string` gave no signature, so the F18 build checks it against the full page).
