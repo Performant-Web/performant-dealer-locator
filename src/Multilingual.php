@@ -157,6 +157,26 @@ final class Multilingual {
 	}
 
 	/**
+	 * A page's published translation in the current language, else the page itself (SPEC F18).
+	 * The lookup is the multilingual plugin's own; nothing is asked when none is active.
+	 *
+	 * @param int $page_id Page ID.
+	 */
+	public static function translated_page( int $page_id ): int {
+		if ( $page_id <= 0 || ! self::active() ) {
+			return $page_id;
+		}
+		$lang = self::current();
+		if ( 'polylang' === self::plugin() ) {
+			$id = function_exists( 'pll_get_post' ) ? pll_get_post( $page_id, $lang ) : 0;
+		} else {
+			$id = apply_filters( 'wpml_object_id', $page_id, 'page', false, $lang ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's hook.
+		}
+		$id = is_numeric( $id ) ? (int) $id : 0;
+		return $id > 0 && 'publish' === get_post_status( $id ) ? $id : $page_id;
+	}
+
+	/**
 	 * A language code as a safe part of an option name: lower case, a-z0-9 and "_", 20 characters at most (`fr-CA` is `fr_ca`).
 	 *
 	 * @param string $code Language code.

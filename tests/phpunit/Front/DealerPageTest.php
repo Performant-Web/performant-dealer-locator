@@ -180,4 +180,83 @@ class DealerPageTest extends WP_UnitTestCase {
 		$this->go_to( '/stores/north-shop/' );
 		$this->assertSame( $id, get_queried_object_id() );
 	}
+
+	/**
+	 * Polylang with English and French; the dealer is English unless given.
+	 *
+	 * @param array<int,string> $languages Post id => language code.
+	 */
+	private function polylang( array $languages = array() ): void {
+		require dirname( __DIR__ ) . '/polylang-stub.php';
+		$GLOBALS['perfdealer_pll_languages']      = array( 'en', 'fr' );
+		$GLOBALS['perfdealer_pll_post_languages'] = $languages;
+	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_an_english_dealer_in_french_is_a_404(): void {
+		$this->polylang();
+		$this->pages( true );
+		$id                                = $this->dealer();
+		$GLOBALS['perfdealer_pll_current'] = 'fr';
+		$this->go_to( get_permalink( $id ) );
+		$this->assertTrue( is_404() );
+		$GLOBALS['perfdealer_pll_current'] = 'en';
+		$this->go_to( get_permalink( $id ) );
+		$this->assertFalse( is_404() );
+		$this->assertSame( $id, get_queried_object_id() );
+	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_french_dealer_in_french_has_french_category_names(): void {
+		$this->pages( true );
+		$id   = $this->dealer();
+		$term = self::factory()->term->create( array( 'taxonomy' => DealerType::TAXONOMY, 'name' => 'Vélos' ) );
+		wp_set_object_terms( $id, array( $term ), DealerType::TAXONOMY );
+		$this->polylang( array( $id => 'fr' ) );
+		$GLOBALS['perfdealer_pll_current'] = 'fr';
+		Dataset::store( array( Dataset::dealer( get_post( $id ) ) ), 'fr' );
+		Dataset::store( array(), 'en' );
+		$html = $this->page_content( $id );
+		$this->assertStringContainsString( 'Vélos', $html );
+		$this->assertStringContainsString( '1 Main Street', $html );
+		foreach ( array( 'secret@example.com', 'hush-notes', 'import-key-xyz' ) as $private ) {
+			$this->assertStringNotContainsString( $private, $html );
+		}
+	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_find_other_dealers_links_to_the_locator_page_in_this_language(): void {
+		$this->pages( true );
+		$page  = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Find a dealer' ) );
+		$fr    = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Trouver un revendeur' ) );
+		$draft = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Brouillon' ) );
+		$this->assertTrue( Settings::save( array( 'locator_page' => $page ) ) );
+		$id = $this->dealer();
+		$this->polylang( array( $id => 'fr' ) );
+		$GLOBALS['perfdealer_pll_current'] = 'fr';
+
+		$GLOBALS['perfdealer_pll_post_translations'] = array( $page => array( 'fr' => $fr ) );
+		$this->assertStringContainsString( 'href="' . get_permalink( $fr ) . '">Find other dealers</a>', $this->page_content( $id ) );
+
+		$GLOBALS['perfdealer_pll_post_translations'] = array( $page => array( 'fr' => $draft ) );
+		$this->assertStringContainsString( 'href="' . get_permalink( $page ) . '">Find other dealers</a>', $this->page_content( $id ) );
+
+		$GLOBALS['perfdealer_pll_post_translations'] = array();
+		$this->assertStringContainsString( 'href="' . get_permalink( $page ) . '">Find other dealers</a>', $this->page_content( $id ) );
+	}
 }

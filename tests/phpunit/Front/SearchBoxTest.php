@@ -63,4 +63,28 @@ class SearchBoxTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'perfdealer-search-box', do_shortcode( '[performant_dealer_search page="' . $page . '"]' ) );
 		$this->assertStringContainsString( 'perfdealer-search-box', do_blocks( '<!-- wp:performant/dealer-search {"page":' . $page . '} /-->' ) );
 	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_in_french_the_form_goes_to_the_french_page_when_published(): void {
+		require dirname( __DIR__ ) . '/polylang-stub.php';
+		$GLOBALS['perfdealer_pll_languages'] = array( 'en', 'fr' );
+		$GLOBALS['perfdealer_pll_current']   = 'fr';
+		$page                                = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$fr                                  = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$draft                               = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'draft' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+		$GLOBALS['perfdealer_pll_post_translations'] = array( $page => array( 'fr' => $fr ) );
+		$this->assertStringContainsString( 'action="' . esc_url( get_permalink( $fr ) ) . '"', SearchBox::render( array( 'page' => $page ) ) );
+
+		$GLOBALS['perfdealer_pll_post_translations'] = array( $page => array( 'fr' => $draft ) );
+		$this->assertStringContainsString( 'action="' . esc_url( get_permalink( $page ) ) . '"', SearchBox::render( array( 'page' => $page ) ) );
+
+		$GLOBALS['perfdealer_pll_post_translations'] = array();
+		$this->assertStringContainsString( 'action="' . esc_url( get_permalink( $page ) ) . '"', SearchBox::render( array( 'page' => $page ) ) );
+	}
 }
