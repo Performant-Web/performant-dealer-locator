@@ -123,4 +123,25 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertSame( 'all', Embed::clean( array( 'category_match' => 'some' ) )['category_match'] );
 		$this->assertSame( 'any', Embed::clean( array( 'category_match' => 'any' ) )['category_match'] );
 	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_categories_are_checked_against_the_current_language(): void {
+		require dirname( __DIR__ ) . '/polylang-stub.php';
+		$en = self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category', 'name' => 'Shops', 'slug' => 'shops' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$fr = self::factory()->term->create( array( 'taxonomy' => 'perfdealer_category', 'name' => 'Boutiques', 'slug' => 'boutiques' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		foreach ( array( 'en' => $en, 'fr' => $fr ) as $lang => $term ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			$id = self::factory()->post->create( array( 'post_type' => 'perfdealer', 'post_title' => 'D' . $lang ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			wp_set_object_terms( $id, array( $term ), 'perfdealer_category' );
+			Dataset::store( array( Dataset::dealer( get_post( $id ) ) ), $lang );
+		}
+		$GLOBALS['perfdealer_pll_current'] = 'fr';
+
+		$config = $this->config( do_shortcode( '[performant_dealer_locator categories="boutiques,shops"]' ) );
+		$this->assertSame( array( $fr ), $config['categories'] );
+	}
 }

@@ -357,4 +357,40 @@ class LocatorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<script>alert', $html );
 		$this->assertStringContainsString( '&lt;script&gt;alert(1)&lt;/script&gt;', $html );
 	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_french_page_reads_the_french_store(): void {
+		require dirname( __DIR__ ) . '/polylang-stub.php';
+		$GLOBALS['perfdealer_pll_current'] = 'fr';
+		Dataset::store( array( $this->dealer( 'English Shop' ) ), 'en' );
+		Dataset::store( array( $this->dealer( 'Boutique Paris' ) ), 'fr' );
+
+		$html = $this->render();
+		$this->assertStringContainsString( 'Boutique Paris', $html );
+		$this->assertStringNotContainsString( 'English Shop', $html );
+		preg_match( '/data-perfdealer="([^"]*)"/', $html, $m );
+		$config = (array) json_decode( html_entity_decode( $m[1] ), true );
+		$this->assertMatchesRegularExpression( '/[?&]lang=fr$/', $config['endpoint'] );
+	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_language_without_dealers_prints_none_never_another_language(): void {
+		require dirname( __DIR__ ) . '/polylang-stub.php';
+		$GLOBALS['perfdealer_pll_current'] = 'fr';
+		Dataset::store( array( $this->dealer( 'English Shop' ) ), 'en' );
+
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'English Shop', $html );
+		$this->assertStringContainsString( Locator::labels()['none'], $html );
+	}
 }
