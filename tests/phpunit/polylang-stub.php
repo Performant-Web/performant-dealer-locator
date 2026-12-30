@@ -24,7 +24,7 @@ function pll_default_language( $field = 'slug' ) {
 
 /** A post's language. */
 function pll_get_post_language( $post_id, $field = 'slug' ) {
-	return $GLOBALS['perfdealer_pll_post_language'] ?? 'en';
+	return $GLOBALS['perfdealer_pll_post_languages'][ $post_id ] ?? $GLOBALS['perfdealer_pll_post_language'] ?? 'en';
 }
 
 /** Record the registration. */

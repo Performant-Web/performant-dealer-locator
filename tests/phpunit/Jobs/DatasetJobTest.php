@@ -135,4 +135,58 @@ class DatasetJobTest extends WP_UnitTestCase {
 		$this->assertSame( 'broken', $build['error'] );
 		$this->assertSame( 0, $this->part_count() );
 	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_two_languages_build_in_batches_and_return_to_one_store(): void {
+		require dirname( __DIR__ ) . '/polylang-stub.php';
+		$this->dealers( 1200 );
+		$ids = get_posts( array( 'post_type' => 'perfdealer', 'fields' => 'ids', 'numberposts' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) );
+
+		$GLOBALS['perfdealer_pll_post_languages'] = array();
+		foreach ( $ids as $n => $id ) {
+			if ( 0 === $n % 3 ) {
+				$GLOBALS['perfdealer_pll_post_languages'][ $id ] = 'fr';
+			}
+		}
+		Dataset::start();
+		$this->batch();
+		$this->batch();
+		$this->assertTrue( Jobs::is_running( 'dataset' ) );
+		$this->batch();
+		$this->assertFalse( Jobs::is_running( 'dataset' ) );
+		$en = json_decode( Dataset::get( 'en' ), true )['dealers'];
+		$fr = json_decode( Dataset::get( 'fr' ), true )['dealers'];
+		$this->assertCount( 800, $en );
+		$this->assertCount( 400, $fr );
+		$names  = array_column( $fr, 'name' );
+		$sorted = $names;
+
+		usort( $sorted, 'strcasecmp' );
+		$this->assertSame( $sorted, $names );
+		$this->assertSame( 0, $this->part_count() );
+
+		$before = array();
+		foreach ( $ids as $id ) {
+			$before[ $id ] = array( get_post( $id )->post_modified, get_post_meta( $id ) );
+		}
+		$GLOBALS['perfdealer_pll_languages'] = array( 'en' );
+		Dataset::start();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->batch();
+		}
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		$names = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'perfdealer\_dataset%'" );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		sort( $names );
+		$this->assertSame( array( 'perfdealer_dataset', 'perfdealer_dataset_version' ), $names );
+		foreach ( $ids as $id ) {
+			$this->assertSame( $before[ $id ], array( get_post( $id )->post_modified, get_post_meta( $id ) ) );
+		}
+	}
 }
