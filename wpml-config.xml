@@ -1,0 +1,35 @@
+<wpml-config>
+	<custom-types>
+		<custom-type translate="1">perfdealer</custom-type>
+	</custom-types>
+	<taxonomies>
+		<taxonomy translate="1">perfdealer_category</taxonomy>
+	</taxonomies>
+	<custom-fields>
+		<custom-field action="translate">_perfdealer_address1</custom-field>
+		<custom-field action="translate">_perfdealer_address2</custom-field>
+		<custom-field action="translate">_perfdealer_city</custom-field>
+		<custom-field action="translate">_perfdealer_region</custom-field>
+		<custom-field action="translate">_perfdealer_hours</custom-field>
+		<custom-field action="translate">_perfdealer_description</custom-field>
+		<custom-field action="copy">_perfdealer_lat</custom-field>
+		<custom-field action="copy">_perfdealer_lng</custom-field>
+		<custom-field action="copy">_perfdealer_geo</custom-field>
+		<custom-field action="copy">_perfdealer_country</custom-field>
+		<custom-field action="copy">_perfdealer_postcode</custom-field>
+		<custom-field action="copy">_perfdealer_phone</custom-field>
+		<custom-field action="copy">_perfdealer_show_phone</custom-field>
+		<custom-field action="copy">_perfdealer_email</custom-field>
+		<custom-field action="copy">_perfdealer_show_email</custom-field>
+		<custom-field action="copy">_perfdealer_website</custom-field>
+		<custom-field action="copy">_perfdealer_fax</custom-field>
+		<custom-field action="copy">_perfdealer_image</custom-field>
+		<custom-field action="copy">_perfdealer_hours_week</custom-field>
+		<custom-field action="copy">_perfdealer_hours_special</custom-field>
+		<custom-field action="copy">_perfdealer_tz</custom-field>
+		<custom-field action="copy">_perfdealer_closed</custom-field>
+		<custom-field action="copy">_perfdealer_private_email</custom-field>
+		<custom-field action="copy">_perfdealer_private_notes</custom-field>
+		<custom-field action="ignore">_perfdealer_key</custom-field>
+	</custom-fields>
+</wpml-config>

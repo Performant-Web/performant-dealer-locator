@@ -44,6 +44,7 @@ final class Plugin {
 		Jobs\CleanupJob::init();
 		Jobs\LookupJob::init();
 		Rest::init();
+		Multilingual::init();
 		Front\Embed::init();
 		Front\SearchBox::init();
 		Front\DealerPage::init();
