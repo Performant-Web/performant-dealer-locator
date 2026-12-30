@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import type { Browser } from '@playwright/test';
 import { setPluginStatus } from './utils/main-flow';
-import { buildDataset, dealerPages, fixedPosition, lab, otherHosts, removeDealers, requestLog, restorePermalinks, seedDealers, TORONTO } from './utils/lab';
+import { buildDataset, dealerPages, fixedPosition, lab, multilingual, otherHosts, removeDealers, requestLog, restorePermalinks, seedDealers, TORONTO } from './utils/lab';
 import type { BrowserRequest } from './utils/lab';
 import { wpCli } from './utils/debug-log';
 
@@ -159,6 +159,58 @@ test.describe( 'Privacy: the v0.2 walk asks no other host before Show map', () =
 		expect( assets.length, 'images shown' ).toBeGreaterThan( 0 );
 		expect( assets.filter( ( r ) => new URL( r.url ).host !== site ), 'images from another host' ).toEqual( [] );
 		expect( otherHosts( log, locatorUrl ), 'hosts asked after Show map' ).toEqual( [ TILE_HOST ] );
+		expect( log.filter( ( r ) => /^https?:/.test( r.url ) && GOOGLE.test( new URL( r.url ).hostname ) ), 'requests to Google' ).toEqual( [] );
+		await context.close();
+	} );
+} );
+
+// SPEC §6 Must never 1 and 2, §12 privacy.spec (F18): a visitor who switches to the second language (`?lang=fr`) asks no host
+// but the site before "Show map", sends no position and asks nothing of Google.
+test.describe( 'Privacy: the language switch asks no other host', () => {
+	let url = '';
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		wpCli( 'option delete perfdealer_settings' );
+		seedDealers( 'small' );
+		seedDealers( 'french' );
+		multilingual( 'on' );
+		dealerPages( 'on' );
+		const post = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: { title: 'Privacy language', content: '[performant_dealer_locator]', status: 'publish' },
+		} );
+		url = ( post as { link: string } ).link;
+	} );
+
+	test.afterAll( () => {
+		restorePermalinks();
+		multilingual( 'off' );
+		removeDealers();
+	} );
+
+	test( 'English search, switch to ?lang=fr, Use my location, French dealer page: no other host, no position, no Google', async ( { browser } ) => {
+		const { context, page, log } = await visitor( browser );
+		const results = page.locator( '.perfdealer-results li' );
+
+		await page.goto( url );
+		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'm5v' );
+		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
+		await expect( results.first() ).toContainText( 'Lab Toronto Front' );
+
+		await page.goto( `${ url }${ url.includes( '?' ) ? '&' : '?' }lang=fr` );
+		await page.getByLabel( 'Postcode, city or dealer name' ).fill( 'm5v' );
+		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Search' } ).click();
+		await expect( results.first() ).toContainText( 'Façade' );
+		await page.locator( '.perfdealer-locator' ).getByRole( 'button', { name: 'Use my location' } ).click();
+		await expect( results.first() ).toContainText( 'Toronto' );
+
+		await results.filter( { hasText: 'Façade' } ).first().getByRole( 'link', { name: 'View page' } ).click();
+		await expect( page ).toHaveURL( /\/dealers\// );
+
+		expect( otherHosts( log, url ), 'hosts asked before Show map' ).toEqual( [] );
+		expect( carriesPosition( log ), 'requests carrying the position' ).toEqual( [] );
 		expect( log.filter( ( r ) => /^https?:/.test( r.url ) && GOOGLE.test( new URL( r.url ).hostname ) ), 'requests to Google' ).toEqual( [] );
 		await context.close();
 	} );
