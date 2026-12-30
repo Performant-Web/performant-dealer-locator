@@ -10,6 +10,7 @@ namespace Performant\DealerLocator\Jobs;
 use Performant\DealerLocator\Core\Jobs;
 use Performant\DealerLocator\Dataset;
 use Performant\DealerLocator\DealerType;
+use Performant\DealerLocator\Multilingual;
 
 /**
  * 500 dealers or the deadline per batch. The stored data stays untouched until the last batch.
@@ -56,22 +57,26 @@ final class DatasetJob {
 		$done  = (int) ( $state['done'] ?? 0 );
 
 		// Only this batch's records are held in memory; earlier ones sit in their own options.
-		$dealers = array();
+		$dealers = array(); // Language code => records.
+		$done_n  = 0;
 		$ids     = self::ids_after( $after );
 		foreach ( $ids as $id ) {
 			$post = get_post( $id );
 			if ( $post instanceof \WP_Post ) {
-				$dealers[] = Dataset::dealer( $post );
+				$dealers[ Multilingual::active() ? Multilingual::post_language( $id ) : '' ][] = Dataset::dealer( $post );
+				++$done_n;
 			}
 			$after = $id;
 			if ( microtime( true ) >= $deadline ) {
 				break; // At least one dealer is done per batch, so a run always advances.
 			}
 		}
-		$done += count( $dealers );
+		$done += $done_n;
 		wp_cache_flush_runtime(); // A CLI run does every batch in one process; don't keep the posts and meta of earlier ones.
 		if ( array() !== $dealers ) {
-			update_option( self::PART_PREFIX . $parts, (string) wp_json_encode( $dealers, JSON_UNESCAPED_UNICODE ), false );
+			foreach ( $dealers as $lang => $records ) {
+				update_option( self::part_name( (string) $lang, $parts ), (string) wp_json_encode( $records, JSON_UNESCAPED_UNICODE ), false );
+			}
 			++$parts;
 		}
 
@@ -90,9 +95,8 @@ final class DatasetJob {
 			);
 		}
 
-		// Handed over as a temporary, so store() holds the only copy and can free it before the write.
-		$count   = $done;
-		$version = Dataset::store( self::read_parts( $parts ) );
+		$count = $done;
+		self::store_all( $parts );
 		self::delete_parts();
 		Dataset::set_state(
 			'last_build',
@@ -108,7 +112,7 @@ final class DatasetJob {
 		 * @param string $version Content hash.
 		 * @param int    $count   Dealers in the data.
 		 */
-		do_action( 'perfdealer_dataset_built', $version, $count );
+		do_action( 'perfdealer_dataset_built', Dataset::version( Multilingual::default() ), $count );
 		return array(
 			'state'    => array( 'complete' => true ),
 			'done'     => true,
@@ -117,6 +121,38 @@ final class DatasetJob {
 				'total' => $count,
 			),
 		);
+	}
+
+	/**
+	 * Write the store of every language (or the one store), and remove any other dataset option.
+	 *
+	 * @param int $parts How many batches were saved.
+	 */
+	private static function store_all( int $parts ): void {
+		global $wpdb;
+		$keep = array();
+		foreach ( Multilingual::active() ? Multilingual::languages() : array( '' ) as $lang ) {
+			Dataset::store( self::read_parts( $lang, $parts ), $lang );
+			$keep[] = Multilingual::option( Dataset::OPTION, $lang );
+			$keep[] = Multilingual::option( Dataset::VERSION_OPTION, $lang );
+		}
+		$like = $wpdb->esc_like( Dataset::OPTION ) . '%';
+		$old  = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		foreach ( array_diff( $old, $keep ) as $name ) {
+			if ( 0 !== strpos( $name, self::PART_PREFIX ) ) { // Parts go in delete_parts().
+				delete_option( $name );
+			}
+		}
+	}
+
+	/**
+	 * The option for one batch of one language.
+	 *
+	 * @param string $lang Language code, '' when not multilingual.
+	 * @param int    $n    Batch number.
+	 */
+	private static function part_name( string $lang, int $n ): string {
+		return self::PART_PREFIX . ( '' === $lang ? '' : Multilingual::slug( $lang ) . '_' ) . $n;
 	}
 
 	/**
@@ -205,14 +241,16 @@ final class DatasetJob {
 	/**
 	 * Read the saved batches back, in order, as one list.
 	 *
-	 * @param int $parts How many part options were saved.
+	 * @param string $lang  Language code, '' when not multilingual.
+	 * @param int    $parts How many batches were saved.
 	 * @return array<int,array<string,mixed>>
 	 */
-	private static function read_parts( int $parts ): array {
+	private static function read_parts( string $lang, int $parts ): array {
 		$dealers = array();
 		for ( $n = 0; $n < $parts; $n++ ) {
-			$batch = json_decode( (string) get_option( self::PART_PREFIX . $n, '[]' ), true );
-			wp_cache_delete( self::PART_PREFIX . $n, 'options' ); // Keep the raw JSON out of the object cache.
+			$name  = self::part_name( $lang, $n );
+			$batch = json_decode( (string) get_option( $name, '[]' ), true );
+			wp_cache_delete( $name, 'options' ); // Keep the raw JSON out of the object cache.
 			if ( is_array( $batch ) ) {
 				$dealers = array_merge( $dealers, $batch );
 			}

@@ -165,16 +165,20 @@ final class Dataset {
 
 	/**
 	 * The stored JSON, or '' before any build.
+	 *
+	 * @param string $lang Language code; '' is the current language (and the single store when not multilingual).
 	 */
-	public static function get(): string {
-		return (string) get_option( self::OPTION, '' );
+	public static function get( string $lang = '' ): string {
+		return (string) get_option( Multilingual::option( self::OPTION, $lang ), '' );
 	}
 
 	/**
 	 * The stored version, or ''.
+	 *
+	 * @param string $lang Language code; '' is the current language.
 	 */
-	public static function version(): string {
-		return (string) get_option( self::VERSION_OPTION, '' );
+	public static function version( string $lang = '' ): string {
+		return (string) get_option( Multilingual::option( self::VERSION_OPTION, $lang ), '' );
 	}
 
 	/**
@@ -254,9 +258,10 @@ final class Dataset {
 	 * The final JSON from every dealer record: sorted, with categories and countries, hashed, stored.
 	 *
 	 * @param array<int,array<string,mixed>> $dealers Dealer records.
+	 * @param string                         $lang    Language code of this store; '' when not multilingual.
 	 * @return string The version.
 	 */
-	public static function store( array $dealers ): string {
+	public static function store( array $dealers, string $lang = '' ): string {
 		usort(
 			$dealers,
 			static function ( array $a, array $b ): int {
@@ -269,7 +274,7 @@ final class Dataset {
 			array(
 				'categories'    => self::categories( $dealers ),
 				'countries'     => self::countries( $dealers ),
-				'custom_fields' => self::custom_fields(),
+				'custom_fields' => self::custom_fields( $lang ),
 			),
 			$flags
 		);
@@ -287,22 +292,23 @@ final class Dataset {
 		$json = '{"version":"' . $version . '",' . substr( $body, 1 );
 		unset( $body );
 
-		update_option( self::OPTION, $json, false );
-		update_option( self::VERSION_OPTION, $version, false );
+		update_option( Multilingual::option( self::OPTION, $lang ), $json, false );
+		update_option( Multilingual::option( self::VERSION_OPTION, $lang ), $version, false );
 		return $version;
 	}
 
 	/**
 	 * The field definitions the front end needs, in the owner's order.
 	 *
+	 * @param string $lang Language code for the labels; '' keeps them as written.
 	 * @return array<int,array{key:string,label:string,type:string}>
 	 */
-	private static function custom_fields(): array {
+	private static function custom_fields( string $lang ): array {
 		$out = array();
 		foreach ( CustomFields::all() as $field ) {
 			$out[] = array(
 				'key'   => $field['key'],
-				'label' => $field['label'],
+				'label' => '' === $lang ? $field['label'] : Multilingual::string( (string) $field['label'], $lang ),
 				'type'  => $field['type'],
 			);
 		}

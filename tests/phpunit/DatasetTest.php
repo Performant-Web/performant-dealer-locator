@@ -372,4 +372,58 @@ class DatasetTest extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( 'Café Ü', Dataset::get() );
 	}
+
+	public function test_without_a_multilingual_plugin_only_the_v02_pair_is_written(): void {
+		$this->dealer();
+		$this->build();
+		$names = $GLOBALS['wpdb']->get_col( "SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE 'perfdealer\_dataset%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		sort( $names );
+		$this->assertSame( array( 'perfdealer_dataset', 'perfdealer_dataset_version' ), $names );
+	}
+
+	/**
+	 * Runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_one_store_per_language_with_the_same_whitelist(): void {
+		require __DIR__ . '/polylang-stub.php';
+		$GLOBALS['perfdealer_pll_languages']    = array( 'en', 'fr', 'fr-CA', 'de' );
+		$GLOBALS['perfdealer_pll_translations'] = array( 'fr' => array( 'Tier' => 'Niveau' ) );
+
+		update_option( 'perfdealer_fields', array( array( 'key' => 'tier', 'label' => 'Tier', 'type' => 'text' ) ) );
+		$meta = array( 'private_email' => 'secret@example.com', 'private_notes' => 'hush', 'key' => 'k', 'city' => 'X' );
+
+		$this->dealer( $meta, array( 'post_title' => 'A' ) );
+		$this->dealer( $meta, array( 'post_title' => 'B' ) );
+		$this->dealer( $meta, array( 'post_title' => 'C' ) );
+		$fr1 = $this->dealer( $meta, array( 'post_title' => 'FR1' ) );
+		$fr2 = $this->dealer( $meta, array( 'post_title' => 'FR2' ) );
+
+		$GLOBALS['perfdealer_pll_post_languages'] = array( $fr1 => 'fr', $fr2 => 'fr' );
+		$this->build();
+
+		$en = json_decode( Dataset::get( 'en' ), true );
+		$fr = json_decode( Dataset::get( 'fr' ), true );
+		$this->assertSame( array( 'A', 'B', 'C' ), array_column( $en['dealers'], 'name' ) );
+		$this->assertSame( array( 'FR1', 'FR2' ), array_column( $fr['dealers'], 'name' ) );
+		$this->assertSame( 'Niveau', $fr['custom_fields'][0]['label'] );
+		$this->assertSame( 'Tier', $en['custom_fields'][0]['label'] );
+		foreach ( array( 'en', 'fr' ) as $lang ) {
+			foreach ( json_decode( Dataset::get( $lang ), true )['dealers'] as $dealer ) {
+				$this->assertSame( array(), array_diff( array_keys( $dealer ), self::WHITELIST ) );
+			}
+			$this->assertStringNotContainsString( 'secret@example.com', Dataset::get( $lang ) );
+			$this->assertStringNotContainsString( 'hush', Dataset::get( $lang ) );
+		}
+		$this->assertNotSame( '', Dataset::version( 'fr' ) );
+
+		$empty = json_decode( (string) get_option( 'perfdealer_dataset_de' ), true );
+		$this->assertSame( array(), $empty['dealers'] );
+		$this->assertNotSame( '', $empty['version'] );
+		$this->assertSame( $empty['version'], get_option( 'perfdealer_dataset_version_de' ) );
+		$this->assertNotFalse( get_option( 'perfdealer_dataset_fr_ca' ) );
+		$this->assertFalse( get_option( 'perfdealer_dataset' ) );
+	}
 }

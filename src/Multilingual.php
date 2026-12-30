@@ -34,6 +34,22 @@ final class Multilingual {
 	 */
 	public static function init(): void {
 		add_action( 'init', array( self::class, 'register' ), 20 );
+		add_action( 'activated_plugin', array( self::class, 'on_plugin_change' ) );
+		add_action( 'deactivated_plugin', array( self::class, 'on_plugin_change' ) );
+		foreach ( array( 'pll_add_language', 'pll_update_language', 'pll_delete_language', 'update_option_icl_sitepress_settings' ) as $hook ) {
+			add_action( $hook, array( Dataset::class, 'changed' ) );
+		}
+	}
+
+	/**
+	 * Polylang or WPML was switched on or off: the data needs one store per language, or one again.
+	 *
+	 * @param string $plugin Plugin file, relative to the plugins directory.
+	 */
+	public static function on_plugin_change( $plugin ): void {
+		if ( in_array( (string) $plugin, array( 'polylang/polylang.php', 'polylang-pro/polylang.php', 'sitepress-multilingual-cms/sitepress.php' ), true ) ) {
+			Dataset::changed();
+		}
 	}
 
 	/**
@@ -138,6 +154,28 @@ final class Multilingual {
 			}
 		}
 		return self::default();
+	}
+
+	/**
+	 * A language code as a safe part of an option name: lower case, a-z0-9 and "_", 20 characters at most (`fr-CA` is `fr_ca`).
+	 *
+	 * @param string $code Language code.
+	 */
+	public static function slug( string $code ): string {
+		return substr( (string) preg_replace( '/[^a-z0-9]/', '_', strtolower( $code ) ), 0, 20 );
+	}
+
+	/**
+	 * The option that holds a language's data: the base name alone when nothing multilingual is active.
+	 *
+	 * @param string $base Base option name.
+	 * @param string $lang Language code; '' is the current language.
+	 */
+	public static function option( string $base, string $lang = '' ): string {
+		if ( ! self::active() ) {
+			return $base;
+		}
+		return $base . '_' . self::slug( '' === $lang ? self::current() : $lang );
 	}
 
 	/**
