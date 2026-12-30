@@ -106,7 +106,8 @@ final class Locator {
 		++self::$count;
 		$id = 'perfdealer-locator-' . self::$count;
 
-		if ( array() === $dealers ) {
+		// With two languages an empty language still shows the form, so a search says "No dealer found" (SPEC F18).
+		if ( array() === $dealers && ! Multilingual::active() ) {
 			return '<div class="perfdealer-locator" id="' . esc_attr( $id ) . '"><p>' . esc_html( $labels['none'] ) . '</p></div>';
 		}
 

@@ -6,6 +6,7 @@ import type { OutboundRequest } from './debug-log';
 const FIXTURES = 'wp-content/plugins/performant-dealer-locator/tests/fixtures';
 const DEALERS = `${ FIXTURES }/dealers/dealers.php`;
 const LOADER = 'wp-content/mu-plugins/perfdealer-lab.php';
+const POLYLANG_LOADER = 'wp-content/mu-plugins/perfdealer-polylang-lab.php';
 
 export type GeocoderAnswer = 'point' | 'empty' | '403' | '429' | '500' | 'timeout';
 
@@ -19,10 +20,22 @@ export function lab( action: 'on' | 'off' ): void {
 		return;
 	}
 	removeDealers();
+	multilingual( 'off' );
 	testsCli( `rm -f ${ LOADER }` );
 	wpCli( 'option delete dllab_geocoder' );
 	wpCli( 'option delete dllab_geocoder_calls' );
 	assertNoLabOptions();
+}
+
+/** `on` installs the lab's Polylang stand-in (languages en and fr, `?lang=fr`); `off` removes it and its meta. Either way the data is rebuilt, as a plugin switch does (F18). */
+export function multilingual( action: 'on' | 'off' ): void {
+	if ( action === 'on' ) {
+		testsCli( `mkdir -p wp-content/mu-plugins && cp ${ FIXTURES }/dealer-lab/polylang-loader.php ${ POLYLANG_LOADER }` );
+	} else {
+		testsCli( `rm -f ${ POLYLANG_LOADER }` );
+		wpCli( `eval 'delete_post_meta_by_key( "_pllab_lang" ); delete_post_meta_by_key( "_pllab_group" );'` );
+	}
+	buildDataset();
 }
 
 /** wpCli ignores failures (`|| true`), so prove the teardown: testsCli throws on a non-zero exit. */
@@ -47,7 +60,7 @@ export function geocoderCalls(): GeocoderCall[] {
 }
 
 /** Create the fixture dealers, then let the jobs they start finish. */
-export function seedDealers( size: 'small' | 'large' | 'markers' | 'hours' = 'small' ): void {
+export function seedDealers( size: 'small' | 'large' | 'markers' | 'hours' | 'french' = 'small' ): void {
 	testsCli( `wp eval-file ${ DEALERS } ${ size }` );
 	runDueCron();
 }

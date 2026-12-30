@@ -75,3 +75,14 @@ Nothing was seen to move while loading. Tables: the Dealers tab count table is t
 - No new Playwright script was run; the by-hand pass used the devtools browser. Existing specs were not re-run beyond `bin/check`.
 - Not viewed by hand: locator and screens at 1280 px other than the Import tab; the map with real tiles (no network); "Use my location"; address search against a live geocoder; "Find on map" against a live geocoder; the dealer editor typed into by hand; import through the upload form in the browser (CLI used); multisite by hand; Elementor and the classic editor; RTL; screen reader use.
 - Filters (SPEC §9) were not each exercised.
+
+## Real WPML and Polylang (F18, by hand, not in CI)
+
+The lab's Polylang is a stand-in (`tests/fixtures/dealer-lab/polylang-lab.php`); at the release gate, check each real plugin on a site with two languages:
+
+1. Install and activate Polylang (then, on another site, WPML) with two languages; translate two dealers and leave a third without a translation.
+2. Put the locator on a page and its translation. In each language, search: the locator lists only that language's dealers, and nothing from the other language.
+3. The third dealer's page (dealer pages on) answers 404 in the language it has no translation in.
+4. Translate a label in the plugin's string screen (such as "Search"): the translated label shows on the locator.
+5. With WPML, confirm `wpml-config.xml` is read from the plugin's folder (the dealer type and category show as translatable).
+6. Deactivate the multilingual plugin: after one rebuild every dealer is listed and none changed.
