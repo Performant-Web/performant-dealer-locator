@@ -163,8 +163,10 @@ class DatasetJobTest extends WP_UnitTestCase {
 		$fr = json_decode( Dataset::get( 'fr' ), true )['dealers'];
 		$this->assertCount( 800, $en );
 		$this->assertCount( 400, $fr );
-		$names  = array_column( $fr, 'name' );
-		$sorted = $names;
+		$en_names = array_column( $en, 'name' );
+		$fr_names = array_column( $fr, 'name' );
+		$names    = $fr_names;
+		$sorted   = $names;
 
 		usort( $sorted, 'strcasecmp' );
 		$this->assertSame( $sorted, $names );
@@ -179,6 +181,10 @@ class DatasetJobTest extends WP_UnitTestCase {
 		for ( $i = 0; $i < 3; $i++ ) {
 			$this->batch();
 		}
+		// Each language's order must match a one-language build of the same dealers.
+		$one = array_column( json_decode( Dataset::get(), true )['dealers'], 'name' );
+		$this->assertSame( array_values( array_diff( $one, $fr_names ) ), $en_names, 'English keeps the one-store order' );
+		$this->assertSame( array_values( array_intersect( $one, $fr_names ) ), $fr_names, 'French keeps the one-store order' );
 		global $wpdb;
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery
 		$names = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'perfdealer\_dataset%'" );
