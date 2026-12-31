@@ -10,9 +10,10 @@ const PUBLIC_KEYS = [ 'id', 'name', 'address1', 'address2', 'city', 'region', 'p
 const DEALERS_ROUTE = '/?rest_route=/performant-dealers/v1/dealers';
 
 // The dealers each language lists: English is the 12-dealer fixture; French (`?lang=fr`) only the two French translations (F18).
-const LANGS: { code: string; names: string[] }[] = [
-	{ code: 'en', names: [ 'Lab Halifax', 'Lab Boston' ] },
-	{ code: 'fr', names: [ 'Lab Toronto Façade', 'Lab Toronto Danforth FR' ] },
+// `count` pins the exact `Lab ` dealers a language's route returns, so a dealer dropped or added is caught (QUALITY §8.1 item 5).
+const LANGS: { code: string; count: number; names: string[] }[] = [
+	{ code: 'en', count: 12, names: [ 'Lab Halifax', 'Lab Boston' ] },
+	{ code: 'fr', count: 2, names: [ 'Lab Toronto Façade', 'Lab Toronto Danforth FR' ] },
 ];
 
 /** The private values found in a text, so a failure names what leaked. */
@@ -63,7 +64,7 @@ test.describe( 'Private fields stay private', () => {
 		await context.close();
 	} );
 
-	for ( const { code, names } of LANGS ) {
+	for ( const { code, count, names } of LANGS ) {
 		test( `GET /dealers?lang=${ code }, logged out, has only the public keys and no private value`, async ( { browser } ) => {
 			const context = await loggedOut( browser, true );
 			const response = await context.request.get( `${ DEALERS_ROUTE }&lang=${ code }` );
@@ -71,12 +72,14 @@ test.describe( 'Private fields stay private', () => {
 			const body = await response.text();
 			const dealers = ( JSON.parse( body ) as { dealers: Record< string, unknown >[] } ).dealers;
 			expect( dealers.map( ( d ) => d.name ) ).toEqual( expect.arrayContaining( names ) );
+			expect( dealers.filter( ( d ) => String( d.name ).startsWith( 'Lab ' ) ) ).toHaveLength( count );
 			const extra = dealers.flatMap( ( d ) => Object.keys( d ).filter( ( key ) => ! PUBLIC_KEYS.includes( key ) ).map( ( key ) => `${ d.name }: ${ key }` ) );
 			expect( extra, 'keys outside the F1 public list' ).toEqual( [] );
 			expect( leaked( body ) ).toEqual( [] );
 			await context.close();
 		} );
 
+		// The page-HTML tests check the leak across the whole page, whatever the dealer count; the two names only prove that language rendered.
 		test( `the page HTML without JavaScript has no private value (${ code })`, async ( { browser } ) => {
 			const context = await loggedOut( browser, false );
 			const page = await context.newPage();
