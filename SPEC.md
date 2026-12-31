@@ -80,10 +80,10 @@ This is a well-served category. We do not try to out-feature the leader on maps;
 | Editable labels, keyboard and accessibility work, RTL | v0.1: every label translatable and filterable; keyboard and screen-reader use is an acceptance criterion; RTL | F4, F6 |
 | Consent placeholder; consent-plugin integrations; server-side geocoding | v0.1 by design: the map is not loaded until the visitor asks, so no consent tool is needed; geocoding, when on, is server-side | F5, F6 |
 | Blocks (locator, map) and four shortcodes | v0.1: one block and one shortcode | F7 |
-| Setup wizard, settings import and export, admin alerts, 50+ filters, template overrides, WPML and Polylang | v0.1: the filters in §9; no wizard (the empty state is the guide); the rest later | §9 |
+| Setup wizard, settings import and export, admin alerts, 50+ filters, template overrides, WPML and Polylang | v0.1: the filters in §9; no wizard (Pro candidate, §7; the empty state is the guide); the rest later | §9 |
 | *Paid add-on:* CSV import, export, update | **free** in ours | F2, F3 |
 | *Paid add-on:* search widget | later | §7 |
-| *Paid add-on:* search statistics | later | §7 |
+| *Paid add-on:* search statistics | Pro candidate (§7, #208) | §7 |
 
 **v0.2 parity rows.** Each *later* row above becomes a feature in v0.2 (§8, F9 to F17), except where the last column says it stays later. The v0.1 rows above are unchanged.
 
@@ -99,8 +99,8 @@ This is a well-served category. We do not try to out-feature the leader on maps;
 | Template overrides | **v0.2**: the result and the dealer page, from the theme | F16 |
 | Settings import and export | **v0.2**: the Display settings and the custom field definitions as a JSON file | F17 |
 | *Paid add-on:* search widget | **v0.2**: a search box block and shortcode that send the visitor to the locator's page | F15 |
-| *Paid add-on:* search statistics | not in v0.2: it stores what visitors typed, which is new personal data (decision for Mike, in the pull request) | — |
-| Setup wizard, admin alerts | not in v0.2: alerts break STANDARDS N1 to N3 (pain P2), and the empty state is the guide | — |
+| *Paid add-on:* search statistics | Pro candidate (§7, #208): it stores what visitors typed, which is new personal data | — |
+| Setup wizard, admin alerts | Pro candidate (§7, #208): alerts break STANDARDS N1 to N3 (pain P2), and the empty state is the guide | — |
 | WPML and Polylang | **v0.3**: the post type and taxonomy translatable, the labels as strings, one public data file per language (§15, question 2) | F18 |
 | More filters | **v0.2**: the new hooks listed in §9 (v0.2 hooks), added with the feature that needs each | F16 |
 
@@ -159,7 +159,9 @@ The plugin does the whole "where to buy" job for one site, and all of it is free
 | Template overrides and the new hooks (F16) | yes |
 | Settings import and export (F17) | yes |
 
-**Not in v0.2** (each is a decision for Mike in the pull request that added this text): search statistics (stores visitor queries); a setup wizard and admin alerts; WPML and Polylang (v0.3, F18); private custom fields (a new way to leak a private field, Must never 3); importing images from a URL (an outside request, Must never 6); a marker-cluster library (a new dependency; we write a small clusterer instead); a section editor. The v0.1 "not doing" list stands, except that the items it marks **later** are the v0.2 features above.
+**Not in v0.2** (Mike, 2026-12-31, #208: not in the free plugin): search statistics (stores visitor queries); a setup wizard and admin alerts; WPML and Polylang (v0.3, F18); private custom fields (a new way to leak a private field, Must never 3); importing images from a URL (an outside request, Must never 6); a marker-cluster library (a new dependency; we write a small clusterer instead); a section editor. The v0.1 "not doing" list stands, except that the items it marks **later** are the v0.2 features above.
+
+**Pro candidates** (Pro repo, not built; Mike, 2026-12-31, #208): search statistics; a setup wizard and admin alerts; private custom fields; importing dealer images from a URL. Each needs its own design before it is built: search statistics a retention limit and an eraser; the wizard and alerts stay out, the empty state remains the guide (design-guidance 6 and 13); private custom fields extend the whitelist tests first (Must never 3); images from a URL are the owner's choice (DECISIONS row 136), and free images come from the Media Library only.
 
 ## 8. User flows and acceptance criteria
 
