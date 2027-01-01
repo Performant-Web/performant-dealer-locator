@@ -143,6 +143,8 @@ class DatasetJobTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_two_languages_build_in_batches_and_return_to_one_store(): void {
+		// A failing assertion in this separate process must report its message. Its trace arguments hold closures from the hooks, which PHP cannot serialize, so the child would die with "Serialization of Closure" instead.
+		ini_set( 'zend.exception_ignore_args', '1' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 		require dirname( __DIR__ ) . '/polylang-stub.php';
 		$this->dealers( 1200 );
 		$ids = get_posts( array( 'post_type' => 'perfdealer', 'fields' => 'ids', 'numberposts' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) );

@@ -388,6 +388,8 @@ class DatasetTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_one_store_per_language_with_the_same_whitelist(): void {
+		// A failing assertion in this separate process must report its message. Its trace arguments hold closures from the hooks, which PHP cannot serialize, so the child would die with "Serialization of Closure" instead.
+		ini_set( 'zend.exception_ignore_args', '1' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 		require __DIR__ . '/polylang-stub.php';
 		$GLOBALS['perfdealer_pll_languages']    = array( 'en', 'fr', 'fr-CA', 'de' );
 		$GLOBALS['perfdealer_pll_translations'] = array( 'fr' => array( 'Tier' => 'Niveau' ) );
